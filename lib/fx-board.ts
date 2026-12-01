@@ -1,14 +1,15 @@
 export type FxReading = {
   fecha: Date;
-  tco: number;
-  binanceCompra: number;
-  binanceVenta: number;
-  okxCompra: number;
-  okxVenta: number;
+  tco: number | null;
+  binanceCompra: number | null;
+  binanceVenta: number | null;
+  okxCompra: number | null;
+  okxVenta: number | null;
   createdAt: Date;
 };
 
-export function percentChange(current: number, base: number): number | null {
+export function percentChange(current: number | null, base: number | null): number | null {
+  if (current === null || base === null) return null;
   if (!Number.isFinite(current) || !Number.isFinite(base) || base === 0) return null;
   return ((current - base) / base) * 100;
 }

@@ -1,0 +1,8 @@
+{
+  "crons": [
+    {
+      "path": "/api/cron/bcb-tco",
+      "schedule": "5 12 * * 1-5"
+    }
+  ]
+}

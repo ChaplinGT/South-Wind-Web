@@ -35,7 +35,7 @@ export function AdminFxBoard({ rows }: { rows: FxReading[] }) {
             {days.map(({ row, previousBusiness }) => (
               <tr key={row.fecha.toISOString()} className="border-t border-teal-50">
                 <td className="px-4 py-3">{formatBusinessDate(row.fecha)}</td>
-                <td className="px-4 py-3 text-right tabular-nums">{formatBs(row.tco)}</td>
+                <td className="px-4 py-3 text-right tabular-nums">{row.tco === null ? "—" : formatBs(row.tco)}</td>
                 <td className="px-4 py-3 text-right tabular-nums">{formatPct(previousBusiness ? percentChange(row.tco, previousBusiness.tco) : null)}</td>
               </tr>
             ))}
@@ -59,7 +59,7 @@ function Today({ reading, previous }: { reading: FxReading; previous: FxReading 
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <p className="text-xs uppercase tracking-wide text-teal-800">Lectura del día</p>
-          <p className="mt-1 font-display text-4xl">{formatBs(reading.tco)} <span className="text-lg">Bs</span></p>
+          <p className="mt-1 font-display text-4xl">{reading.tco === null ? "—" : <>{formatBs(reading.tco)} <span className="text-lg">Bs</span></>}</p>
           <p className="text-sm text-teal-900/70">TCO BCB · vs lectura anterior {formatPct(previous ? percentChange(reading.tco, previous.tco) : null)}</p>
         </div>
         <p className="text-sm text-teal-900/70">{formatBusinessDate(reading.fecha)} · {formatDateTime(reading.createdAt)}</p>
@@ -77,12 +77,12 @@ function Today({ reading, previous }: { reading: FxReading; previous: FxReading 
             {rows.map((row) => (
               <tr key={row.source} className="border-t border-teal-50">
                 <td className="px-2 py-2 font-medium">{row.source}</td>
-                <td className="px-2 py-2 text-right tabular-nums">{formatBs(row.buy)}</td>
-                <td className="px-2 py-2 text-right tabular-nums">{formatBs(row.sell)}</td>
+                <td className="px-2 py-2 text-right tabular-nums">{row.buy === null ? "—" : formatBs(row.buy)}</td>
+                <td className="px-2 py-2 text-right tabular-nums">{row.sell === null ? "—" : formatBs(row.sell)}</td>
                 <td className="px-2 py-2 text-right tabular-nums">{formatPct(percentChange(row.buy, reading.tco))}</td>
                 <td className="px-2 py-2 text-right tabular-nums">{formatPct(percentChange(row.sell, reading.tco))}</td>
-                <td className="px-2 py-2 text-right tabular-nums">{formatPct(row.prevBuy === undefined ? null : percentChange(row.buy, row.prevBuy))}</td>
-                <td className="px-2 py-2 text-right tabular-nums">{formatPct(row.prevSell === undefined ? null : percentChange(row.sell, row.prevSell))}</td>
+                <td className="px-2 py-2 text-right tabular-nums">{formatPct(percentChange(row.buy, row.prevBuy ?? null))}</td>
+                <td className="px-2 py-2 text-right tabular-nums">{formatPct(percentChange(row.sell, row.prevSell ?? null))}</td>
               </tr>
             ))}
           </tbody>

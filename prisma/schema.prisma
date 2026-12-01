@@ -71,13 +71,13 @@ model Company {
 }
 
 model FxRate {
-  fecha         DateTime @id @db.Date
-  tco           Decimal  @db.Decimal(12, 4)
-  binanceCompra Decimal  @map("binance_compra") @db.Decimal(12, 4)
-  binanceVenta  Decimal  @map("binance_venta") @db.Decimal(12, 4)
-  okxCompra     Decimal  @map("okx_compra") @db.Decimal(12, 4)
-  okxVenta      Decimal  @map("okx_venta") @db.Decimal(12, 4)
-  createdAt     DateTime @default(now()) @map("created_at")
+  fecha         DateTime  @id @db.Date
+  tco           Decimal?  @db.Decimal(12, 4)
+  binanceCompra Decimal?  @map("binance_compra") @db.Decimal(12, 4)
+  binanceVenta  Decimal?  @map("binance_venta") @db.Decimal(12, 4)
+  okxCompra     Decimal?  @map("okx_compra") @db.Decimal(12, 4)
+  okxVenta      Decimal?  @map("okx_venta") @db.Decimal(12, 4)
+  createdAt     DateTime  @default(now()) @map("created_at")
 
   @@map("fx_rates")
 }

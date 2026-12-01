@@ -99,6 +99,7 @@ Vea `.env.example`. Ninguna clave debe commitearse. `BRIDGE_API_KEY` solo se lee
 | `BOB_MARKUP_PERCENT` | Margen inicial USDT/BOB (0,50). Luego se edita en Comisión |
 | `FX_MARKUP_PERCENT` | Margen inicial de EUR y el resto de monedas (0,10) |
 | `FX_INGEST_TOKEN` | Bearer de `POST /api/admin/fx-rates`. Si falta, ese ingreso responde 503 |
+| `CRON_SECRET` | Bearer de `GET /api/cron/bcb-tco`. Si falta, el cron responde 401 |
 
 ## Modo simulado
 
@@ -166,8 +167,9 @@ En Vercel el comando de build es `npm run vercel-build`: `prisma generate`, `pri
    | `FX_MARKUP_PERCENT` | `0.10` (solo el valor inicial) |
       | `SEED_ON_BUILD` | `true` en el deploy que debe sembrar; `false` después |
    | `FX_INGEST_TOKEN` | cadena larga aleatoria. La rutina diaria la manda como `Authorization: Bearer` |
+   | `CRON_SECRET` | cadena larga aleatoria. Vercel la manda al cron del TCO |
 
-El tablero de administración muestra el TCO del BCB y las puntas de Binance P2P y OKX P2P. La historia inicial entra con la migración `20261201120000_fx_rates` al correr `prisma migrate deploy` en el build. No usa `SEED_ON_BUILD`. La actualización diaria es `POST /api/admin/fx-rates` con cuerpo `{ "fecha": "AAAA-MM-DD", "tco": "11.91", "binanceCompra": "12.04", "binanceVenta": "12.01", "okxCompra": "12.09", "okxVenta": "11.98" }`. Si la fecha ya existe, se reemplaza. El portal no consulta BCB, Binance ni OKX.
+El tablero de administración muestra el TCO del BCB y las puntas de Binance P2P y OKX P2P. La historia inicial entra con la migración `20261201120000_fx_rates` al correr `prisma migrate deploy` en el build. No usa `SEED_ON_BUILD`. De lunes a viernes, a las 12:05 UTC, Vercel llama `GET /api/cron/bcb-tco` y guarda solo el TCO del día publicado en bcb.gob.bo. La rutina de las 8:00 sigue enviando Binance y OKX con `POST /api/admin/fx-rates`. Cada campo es opcional: uno omitido no pisa el valor ya guardado. Un campo ausente en una fecha nueva queda vacío.
 
    `DATABASE_URL` y `DATABASE_URL_UNPOOLED` las pone Neon. No las marque como solo de runtime: `migrate deploy` y, si el flag está activo, el seed corren durante el build y leen esas variables ahí. El seed no imprime contraseñas. Si `ADMIN_EMAIL` no es un correo, el build falla y no escribe ese valor. Después de crear el admin vigente, desactiva cualquier otro usuario con rol admin; si ese correo no es válido y no tiene auditoría asociada, lo elimina.
 

@@ -15,11 +15,11 @@ export default async function AdminClientsPage() {
   ]);
   const readings: FxReading[] = fxRates.map((row) => ({
     fecha: row.fecha,
-    tco: Number(row.tco),
-    binanceCompra: Number(row.binanceCompra),
-    binanceVenta: Number(row.binanceVenta),
-    okxCompra: Number(row.okxCompra),
-    okxVenta: Number(row.okxVenta),
+    tco: row.tco === null ? null : Number(row.tco),
+    binanceCompra: row.binanceCompra === null ? null : Number(row.binanceCompra),
+    binanceVenta: row.binanceVenta === null ? null : Number(row.binanceVenta),
+    okxCompra: row.okxCompra === null ? null : Number(row.okxCompra),
+    okxVenta: row.okxVenta === null ? null : Number(row.okxVenta),
     createdAt: row.createdAt,
   }));
   return (
