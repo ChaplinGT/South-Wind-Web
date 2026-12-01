@@ -98,6 +98,7 @@ Vea `.env.example`. Ninguna clave debe commitearse. `BRIDGE_API_KEY` solo se lee
 | `SOUTH_WIND_FEE_PERCENT` | Comisión inicial si todavía no hay valor guardado. El panel la puede cambiar |
 | `BOB_MARKUP_PERCENT` | Margen inicial USDT/BOB (0,50). Luego se edita en Comisión |
 | `FX_MARKUP_PERCENT` | Margen inicial de EUR y el resto de monedas (0,10) |
+| `FX_INGEST_TOKEN` | Bearer de `POST /api/admin/fx-rates`. Si falta, ese ingreso responde 503 |
 
 ## Modo simulado
 
@@ -163,7 +164,10 @@ En Vercel el comando de build es `npm run vercel-build`: `prisma generate`, `pri
    | `VA_DEVELOPER_FEE_PERCENT` | `1.25`, solo si la base todavía no tiene la comisión de recepción |
    | `BOB_MARKUP_PERCENT` | `0.50` (solo el valor inicial) |
    | `FX_MARKUP_PERCENT` | `0.10` (solo el valor inicial) |
-   | `SEED_ON_BUILD` | `true` en el deploy que debe sembrar; `false` después |
+      | `SEED_ON_BUILD` | `true` en el deploy que debe sembrar; `false` después |
+   | `FX_INGEST_TOKEN` | cadena larga aleatoria. La rutina diaria la manda como `Authorization: Bearer` |
+
+El tablero de administración muestra el TCO del BCB y las puntas de Binance P2P y OKX P2P. La historia inicial entra con la migración `20261201120000_fx_rates` al correr `prisma migrate deploy` en el build. No usa `SEED_ON_BUILD`. La actualización diaria es `POST /api/admin/fx-rates` con cuerpo `{ "fecha": "AAAA-MM-DD", "tco": "11.91", "binanceCompra": "12.04", "binanceVenta": "12.01", "okxCompra": "12.09", "okxVenta": "11.98" }`. Si la fecha ya existe, se reemplaza. El portal no consulta BCB, Binance ni OKX.
 
    `DATABASE_URL` y `DATABASE_URL_UNPOOLED` las pone Neon. No las marque como solo de runtime: `migrate deploy` y, si el flag está activo, el seed corren durante el build y leen esas variables ahí. El seed no imprime contraseñas. Si `ADMIN_EMAIL` no es un correo, el build falla y no escribe ese valor. Después de crear el admin vigente, desactiva cualquier otro usuario con rol admin; si ese correo no es válido y no tiene auditoría asociada, lo elimina.
 

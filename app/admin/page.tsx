@@ -1,15 +1,30 @@
 import Link from "next/link";
+import { AdminFxBoard } from "@/components/admin-fx";
 import { KybPill } from "@/components/ui";
 import { prisma } from "@/lib/db";
+import type { FxReading } from "@/lib/fx-board";
 import { formatDateShort } from "@/lib/format";
 import { clientTypeLabel, labelOf } from "@/lib/labels";
 
 export const metadata = { title: "Clientes" };
 
 export default async function AdminClientsPage() {
-  const companies = await prisma.company.findMany({ orderBy: { createdAt: "desc" }, include: { users: true } });
+  const [companies, fxRates] = await Promise.all([
+    prisma.company.findMany({ orderBy: { createdAt: "desc" }, include: { users: true } }),
+    prisma.fxRate.findMany({ orderBy: { fecha: "desc" } }),
+  ]);
+  const readings: FxReading[] = fxRates.map((row) => ({
+    fecha: row.fecha,
+    tco: Number(row.tco),
+    binanceCompra: Number(row.binanceCompra),
+    binanceVenta: Number(row.binanceVenta),
+    okxCompra: Number(row.okxCompra),
+    okxVenta: Number(row.okxVenta),
+    createdAt: row.createdAt,
+  }));
   return (
     <div className="space-y-5">
+      <AdminFxBoard rows={readings} />
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="font-display text-4xl">Clientes</h1>
