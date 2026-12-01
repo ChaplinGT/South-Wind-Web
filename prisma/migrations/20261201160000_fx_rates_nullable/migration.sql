@@ -1,0 +1,5 @@
+ALTER TABLE "fx_rates" ALTER COLUMN "tco" DROP NOT NULL;
+ALTER TABLE "fx_rates" ALTER COLUMN "binance_compra" DROP NOT NULL;
+ALTER TABLE "fx_rates" ALTER COLUMN "binance_venta" DROP NOT NULL;
+ALTER TABLE "fx_rates" ALTER COLUMN "okx_compra" DROP NOT NULL;
+ALTER TABLE "fx_rates" ALTER COLUMN "okx_venta" DROP NOT NULL;
