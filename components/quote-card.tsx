@@ -19,7 +19,7 @@ export function CurrencyGlyph({
 
 export function QuoteCard({ model }: { model: ClientQuoteCard }) {
   const rate = model.rateLine ? ` ${model.rateLine}.` : "";
-  const fee = model.noFee ? " Sin comisión." : "";
+  const fee = model.feeLine ? ` ${model.feeLine}.` : model.noFee ? " Sin comisión." : "";
   return (
     <article
       className="overflow-hidden rounded-[28px] bg-white shadow-[0_18px_40px_-24px_rgba(16,46,51,0.45)] ring-1 ring-teal-900/10"
@@ -38,8 +38,8 @@ export function QuoteCard({ model }: { model: ClientQuoteCard }) {
           </p>
         ) : null}
         <div className="mt-4">
-          <SideBlock label="Tú pagas" side={model.pay} noFee={model.noFee} />
-          <div className="relative h-9">
+          <SideBlock label="Tú pagas" side={model.pay} noFee={model.noFee} feeLine={model.feeLine} />
+          <div className={`relative ${model.feeLine ? "mt-1 h-12" : "h-9"}`}>
             <div className="absolute inset-x-0 top-1/2 border-t border-teal-100" />
             <span className="absolute left-1/2 top-1/2 grid h-10 w-10 -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full bg-teal-800 text-white ring-4 ring-white">
               <ArrowDown />
@@ -52,7 +52,17 @@ export function QuoteCard({ model }: { model: ClientQuoteCard }) {
   );
 }
 
-function SideBlock({ label, side, noFee }: { label: string; side: QuoteSide; noFee: boolean }) {
+function SideBlock({
+  label,
+  side,
+  noFee,
+  feeLine = null,
+}: {
+  label: string;
+  side: QuoteSide;
+  noFee: boolean;
+  feeLine?: string | null;
+}) {
   return (
     <div>
       <p className="text-xs font-semibold uppercase tracking-[0.16em] text-teal-700">{label}</p>
@@ -71,7 +81,9 @@ function SideBlock({ label, side, noFee }: { label: string; side: QuoteSide; noF
           {side.suffix ? <span className="ml-1 text-sm font-semibold text-teal-900/55">{side.suffix}</span> : null}
         </p>
       </div>
-      {noFee ? (
+      {feeLine ? (
+        <p className="mt-2 pr-1 text-right text-sm font-medium leading-5 text-teal-900/70">{feeLine}</p>
+      ) : noFee ? (
         <p className="mt-1.5 flex items-center justify-end gap-1 text-sm text-teal-900/45">
           Sin comisión
           <InfoDot />

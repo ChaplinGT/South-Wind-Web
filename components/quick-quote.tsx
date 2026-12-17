@@ -3,13 +3,25 @@
 import { useRef, useState, type ReactNode } from "react";
 import { CurrencyGlyph, QuoteCard } from "@/components/quote-card";
 import {
+  bridgeClientPercent,
+  bridgeRails,
+  clientFeeUsd,
+  mesaRails,
+  type BridgeRailId,
+  type MesaRail,
+  type QuoteOperation,
+  type QuotePricing,
+} from "@/lib/quote-fees";
+import {
   MAX_ADJUSTMENT,
   MIN_ADJUSTMENT,
   clampAdjustment,
   DEFAULT_QUOTE_ADJUSTMENT,
+  formatBobAmount,
   formatPercentInput,
   formatRate,
   formatRateInput,
+  formatUsdAmount,
   parseDecimal,
   presentClientQuote,
   type AmountSide,
@@ -20,13 +32,22 @@ import {
 
 const nudges = [-0.5, -0.1, -0.05, 0.05, 0.1, 0.5];
 
-export function QuickQuote({ seed }: { seed: QuoteSeed }) {
+export function QuickQuote({ seed, pricing }: { seed: QuoteSeed; pricing: QuotePricing }) {
   const cardRef = useRef<HTMLDivElement>(null);
   const [currency, setCurrency] = useState<QuoteCurrency>("usdc");
   const [side, setSide] = useState<AmountSide>("foreign");
   const [direction, setDirection] = useState<QuoteDirection>("bob-to-foreign");
   const [showRate, setShowRate] = useState(true);
   const [showNoFee, setShowNoFee] = useState(true);
+  const [operation, setOperation] = useState<QuoteOperation>("zelle");
+  const [mesaRail, setMesaRail] = useState<MesaRail>("ach");
+  const [mesaFeeText, setMesaFeeText] = useState(String(mesaRails()[0].fixedUsd));
+  const [bridgeRail, setBridgeRail] = useState<BridgeRailId>("ach");
+  const [bridgeFixedText, setBridgeFixedText] = useState(pricing.achFixedUsd.toFixed(2));
+  const [sendPercentText, setSendPercentText] = useState(formatPercentInput(pricing.sendFeePercent));
+  const [surchargeText, setSurchargeText] = useState(formatPercentInput(pricing.walletSurchargePercent));
+  const [ownWallet, setOwnWallet] = useState(true);
+  const [showFeeLine, setShowFeeLine] = useState(true);
   const [amountText, setAmountText] = useState("1814.38");
   const [rateText, setRateText] = useState(formatRateInput(seed.rate));
   const [adjustText, setAdjustText] = useState(formatPercentInput(DEFAULT_QUOTE_ADJUSTMENT));
@@ -37,7 +58,9 @@ export function QuickQuote({ seed }: { seed: QuoteSeed }) {
   const amount = amountText.trim() ? parseDecimal(amountText) : null;
   const base = rateText.trim() ? parseDecimal(rateText) : null;
   const adjustment = readAdjustment(adjustText);
-  const presented = presentClientQuote({
+  const bridgeChoices = bridgeRails(pricing);
+  const mesaChoices = mesaRails();
+  const quoteInput = {
     amount,
     side,
     baseRate: base,
@@ -45,7 +68,27 @@ export function QuickQuote({ seed }: { seed: QuoteSeed }) {
     currency,
     direction,
     showRate,
-    showNoFee,
+  };
+  const principal = presentClientQuote({ ...quoteInput, showNoFee: false });
+  const fee = operationFee({
+    operation,
+    mesaRail,
+    mesaFeeText,
+    bridgeFixedText,
+    sendPercentText,
+    surchargeText,
+    ownWallet,
+    principalUsd: principal.usd,
+    mesaChoices,
+    bridgeChoices,
+    bridgeRail,
+  });
+  const presented = presentClientQuote({
+    ...quoteInput,
+    showNoFee: operation === "zelle" && showNoFee,
+    feeUsd: fee.usd ?? undefined,
+    feeLabel: fee.label,
+    showFeeLine: operation !== "zelle" && showFeeLine,
   });
   const amountInvalid = amountText.trim() !== "" && amount === null;
   const rateInvalid = rateText.trim() === "" || base === null || base <= 0;
@@ -119,6 +162,74 @@ export function QuickQuote({ seed }: { seed: QuoteSeed }) {
       <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(280px,440px)]">
         <div className="order-2 space-y-4 lg:order-1">
           <div className="card space-y-5">
+            <div>
+              <p className="label">Operación</p>
+              <Segmented
+                value={operation}
+                onChange={setOperation}
+                options={[
+                  { value: "zelle", label: "Zelle" },
+                  { value: "mesa", label: "Mesa de dinero" },
+                  { value: "bridge", label: "Bridge" },
+                ]}
+              />
+            </div>
+            {operation === "mesa" ? (
+              <div>
+                <p className="label">Comisión bancaria</p>
+                <Segmented
+                  value={mesaRail}
+                  onChange={(next) => {
+                    setMesaRail(next);
+                    const choice = mesaChoices.find((item) => item.id === next);
+                    if (choice) setMesaFeeText(String(choice.fixedUsd));
+                  }}
+                  options={mesaChoices.map((item) => ({ value: item.id as MesaRail, label: `${item.label} · USD ${item.fixedUsd}` }))}
+                />
+                <FeeField label="Monto de la comisión (USD)" value={mesaFeeText} onChange={setMesaFeeText} invalid={fee.invalid} />
+                <p className="help">ACH parte de USD 30 y SWIFT de USD 50. Puede cambiarlo para esta operación.</p>
+              </div>
+            ) : null}
+            {operation === "bridge" ? (
+              <div className="space-y-3">
+                <div>
+                  <p className="label">Riel</p>
+                  <Segmented
+                    value={bridgeRail}
+                    onChange={(next) => {
+                      setBridgeRail(next);
+                      const choice = bridgeChoices.find((item) => item.id === next);
+                      if (choice) setBridgeFixedText(choice.fixedUsd.toFixed(2));
+                    }}
+                    options={bridgeChoices.map((item) => ({ value: item.id as BridgeRailId, label: item.label }))}
+                  />
+                </div>
+                <FeeField label="Cargo fijo (USD)" value={bridgeFixedText} onChange={setBridgeFixedText} invalid={fee.invalid} />
+                <label className="block max-w-xs">
+                  <span className="label">Comisión de envío (%)</span>
+                  <input className="input tabular-nums" inputMode="decimal" value={sendPercentText} onChange={(event) => setSendPercentText(event.target.value)} />
+                </label>
+                <div>
+                  <p className="label">Wallet del cliente</p>
+                  <Segmented
+                    value={ownWallet ? "own" : "none"}
+                    onChange={(next) => setOwnWallet(next === "own")}
+                    options={[
+                      { value: "own", label: "Wallet propia" },
+                      { value: "none", label: "Sin wallet propia" },
+                    ]}
+                  />
+                </div>
+                <label className="block max-w-xs">
+                  <span className="label">Recargo de wallet (%)</span>
+                  <input className="input tabular-nums" inputMode="decimal" value={surchargeText} onChange={(event) => setSurchargeText(event.target.value)} disabled={!ownWallet} />
+                </label>
+                <p className="help">
+                  Precargado del portal: {formatPercentInput(pricing.sendFeePercent)} % de envío
+                  {ownWallet ? ` más ${formatPercentInput(pricing.walletSurchargePercent)} % porque el cliente tiene wallet propia` : ""}. Sin wallet propia ese recargo no se cobra. El costo interno de Bridge no entra en la tarjeta.
+                </p>
+              </div>
+            ) : null}
             <div>
               <p className="label">Monto</p>
               <Segmented
@@ -232,6 +343,12 @@ export function QuickQuote({ seed }: { seed: QuoteSeed }) {
                   Tipo de cambio final: {presented.finalRate === null ? "—" : `${formatRate(presented.finalRate)} Bs`}
                 </p>
                 <p className="text-teal-900/70">En la tarjeta solo puede salir este número. El porcentaje y la base no.</p>
+                {operation !== "zelle" && presented.feeUsd > 0 ? (
+                  <p className="mt-1 text-teal-900/80">
+                    Comisión al cliente: {formatUsdAmount(presented.feeUsd)} · {formatBobAmount(presented.feeBob)} Bs.
+                    {fee.detail ? ` ${fee.detail}` : ""} Este desglose no sale en la tarjeta.
+                  </p>
+                ) : null}
               </div>
             </div>
 
@@ -253,9 +370,15 @@ export function QuickQuote({ seed }: { seed: QuoteSeed }) {
                 <CheckRow checked={showRate} onChange={setShowRate}>
                   Mostrar la línea del tipo de cambio (1 {unit} = … Bs)
                 </CheckRow>
-                <CheckRow checked={showNoFee} onChange={setShowNoFee}>
-                  Mostrar la etiqueta Sin comisión
-                </CheckRow>
+                {operation === "zelle" ? (
+                  <CheckRow checked={showNoFee} onChange={setShowNoFee}>
+                    Mostrar la etiqueta Sin comisión
+                  </CheckRow>
+                ) : (
+                  <CheckRow checked={showFeeLine} onChange={setShowFeeLine}>
+                    Mostrar la comisión en la tarjeta
+                  </CheckRow>
+                )}
               </div>
               <p className="label mt-4">Dirección</p>
               <Segmented
@@ -290,6 +413,60 @@ export function QuickQuote({ seed }: { seed: QuoteSeed }) {
         </div>
       </div>
     </section>
+  );
+}
+
+function operationFee(input: {
+  operation: QuoteOperation;
+  mesaRail: MesaRail;
+  mesaFeeText: string;
+  bridgeFixedText: string;
+  sendPercentText: string;
+  surchargeText: string;
+  ownWallet: boolean;
+  principalUsd: number | null;
+  mesaChoices: { id: string; feeTitle: string }[];
+  bridgeChoices: { id: string; feeTitle: string }[];
+  bridgeRail: string;
+}): { usd: number | null; label: string | null; invalid: boolean; detail: string | null } {
+  if (input.operation === "zelle") return { usd: null, label: null, invalid: false, detail: null };
+  if (input.operation === "mesa") {
+    const parsed = parseDecimal(input.mesaFeeText);
+    const choice = input.mesaChoices.find((item) => item.id === input.mesaRail) ?? input.mesaChoices[0];
+    if (parsed === null || parsed < 0) return { usd: null, label: choice?.feeTitle ?? "Comisión", invalid: input.mesaFeeText.trim() !== "", detail: null };
+    return { usd: parsed, label: choice?.feeTitle ?? "Comisión", invalid: false, detail: null };
+  }
+  const fixed = parseDecimal(input.bridgeFixedText);
+  const send = parseDecimal(input.sendPercentText);
+  const surcharge = input.ownWallet ? parseDecimal(input.surchargeText) : 0;
+  const invalid = fixed === null || fixed < 0 || send === null || send < 0 || surcharge === null || surcharge < 0;
+  if (invalid || input.principalUsd === null) {
+    return { usd: null, label: null, invalid, detail: null };
+  }
+  const percent = bridgeClientPercent(send, surcharge ?? 0, input.ownWallet);
+  const usd = clientFeeUsd(input.principalUsd, percent, fixed);
+  const choice = input.bridgeChoices.find((item) => item.id === input.bridgeRail) ?? input.bridgeChoices[0];
+  const detail = `Compuesta por ${formatPercentInput(percent)} % más USD ${fixed.toFixed(2)}.`;
+  return { usd, label: choice?.feeTitle ?? "Comisión de envío", invalid: false, detail };
+}
+
+function FeeField({
+  label,
+  value,
+  onChange,
+  invalid,
+}: {
+  label: string;
+  value: string;
+  onChange: (value: string) => void;
+  invalid: boolean;
+}) {
+  return (
+    <label className="mt-2 block max-w-xs">
+      <span className="label">{label}</span>
+      <input className="input tabular-nums" inputMode="decimal" value={value} aria-invalid={invalid} onChange={(event) => onChange(event.target.value)} />
+      {invalid ? <p className="error-text">Ingrese un monto válido.</p> : null}
+    </label>
   );
 }
 

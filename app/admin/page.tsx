@@ -6,14 +6,17 @@ import { prisma } from "@/lib/db";
 import { formatBusinessDate, latestAndPrevious, type FxReading } from "@/lib/fx-board";
 import { formatDateShort } from "@/lib/format";
 import { clientTypeLabel, labelOf } from "@/lib/labels";
+import { quotePricingFromSettings } from "@/lib/quote-fees";
 import { quoteSeedFromReading } from "@/lib/quick-quote";
+import { getPricing } from "@/lib/settings";
 
 export const metadata = { title: "Clientes" };
 
 export default async function AdminClientsPage() {
-  const [companies, fxRates] = await Promise.all([
+  const [companies, fxRates, pricing] = await Promise.all([
     prisma.company.findMany({ orderBy: { createdAt: "desc" }, include: { users: true } }),
     prisma.fxRate.findMany({ orderBy: { fecha: "desc" } }),
+    getPricing(),
   ]);
   const readings: FxReading[] = fxRates.map((row) => ({
     fecha: row.fecha,
@@ -28,7 +31,7 @@ export default async function AdminClientsPage() {
   const quoteSeed = quoteSeedFromReading(current?.latest ?? null, current ? formatBusinessDate(current.latest.fecha) : null);
   return (
     <div className="space-y-8">
-      <QuickQuote seed={quoteSeed} />
+      <QuickQuote seed={quoteSeed} pricing={quotePricingFromSettings(pricing)} />
       <AdminFxBoard rows={readings} />
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>

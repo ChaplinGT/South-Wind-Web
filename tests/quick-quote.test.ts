@@ -1,5 +1,14 @@
 import { describe, expect, it } from "vitest";
 import type { FxReading } from "@/lib/fx-board";
+import { PRICING_DEFAULTS } from "@/lib/pricing";
+import {
+  MESA_ACH_USD,
+  MESA_SWIFT_USD,
+  bridgeClientPercent,
+  bridgeRails,
+  clientFeeUsd,
+  defaultQuotePricing,
+} from "@/lib/quote-fees";
 import {
   DEFAULT_QUOTE_ADJUSTMENT,
   DEFAULT_QUOTE_RATE,
@@ -125,7 +134,8 @@ describe("cotización rápida", () => {
     expect(presented.card.rateLine).toBe("1 USDC = 12,16 Bs");
     expect(presented.card.pay).toMatchObject({ kind: "bob", code: "Bs", minor: "BOB", amount: "22.062,86", suffix: "Bs" });
     expect(presented.card.receive).toMatchObject({ kind: "usdc", code: "USDC", amount: "$1,814.38" });
-    expect(Object.keys(presented.card).sort()).toEqual(["noFee", "pay", "rateLine", "receive"]);
+    expect(presented.card.feeLine).toBeNull();
+    expect(Object.keys(presented.card).sort()).toEqual(["feeLine", "noFee", "pay", "rateLine", "receive"]);
     const visible = JSON.stringify(presented.card);
     expect(visible).not.toContain("21,6");
     expect(visible).not.toContain("10,00");
@@ -148,6 +158,105 @@ describe("cotización rápida", () => {
     expect(hidden.pay.kind).toBe("usd");
     expect(hidden.pay.code).toBe("USD");
     expect(hidden.receive.kind).toBe("bob");
+    expect(hidden.feeLine).toBeNull();
     expect(JSON.stringify(hidden)).not.toContain("12,16");
+  });
+
+  it("mesa suma la comisión fija y puede mostrarla sin el ajuste", () => {
+    expect(MESA_ACH_USD).toBe(30);
+    expect(MESA_SWIFT_USD).toBe(50);
+    const shown = presentClientQuote({
+      amount: 1814.38,
+      side: "foreign",
+      baseRate: 12.16,
+      adjustmentPercent: 0,
+      currency: "usdc",
+      direction: "bob-to-foreign",
+      showRate: true,
+      showNoFee: true,
+      feeUsd: 30,
+      feeLabel: "Comisión ACH",
+      showFeeLine: true,
+    });
+    expect(shown.usd).toBe(1814.38);
+    expect(shown.feeUsd).toBe(30);
+    expect(shown.feeBob).toBe(364.8);
+    expect(shown.card.pay.amount).toBe("22.427,66");
+    expect(shown.card.receive.amount).toBe("$1,814.38");
+    expect(shown.card.noFee).toBe(false);
+    expect(shown.card.feeLine).toBe("Comisión ACH: $30.00 · 364,80 Bs");
+    const visible = JSON.stringify(shown.card);
+    expect(visible).not.toContain("ajuste");
+    expect(visible).not.toContain("margen");
+    expect(visible).not.toContain("%");
+
+    const hidden = presentClientQuote({
+      amount: 1814.38,
+      side: "foreign",
+      baseRate: 12.16,
+      adjustmentPercent: 0,
+      currency: "usd",
+      direction: "foreign-to-bob",
+      showRate: true,
+      showNoFee: true,
+      feeUsd: 50,
+      feeLabel: "Comisión SWIFT",
+      showFeeLine: false,
+    });
+    expect(hidden.card.feeLine).toBeNull();
+    expect(hidden.card.noFee).toBe(false);
+    expect(hidden.card.pay.amount).toBe("$1,864.38");
+    expect(hidden.card.receive.amount).toBe("22.062,86");
+  });
+
+  it("bridge precarga las comisiones del portal y el recargo solo con wallet propia", () => {
+    const pricing = defaultQuotePricing();
+    expect(pricing).toEqual({
+      sendFeePercent: Number(PRICING_DEFAULTS.sendFeePercent),
+      walletSurchargePercent: Number(PRICING_DEFAULTS.walletSurchargePercent),
+      achFixedUsd: Number(PRICING_DEFAULTS.fixedSendFeeUsd),
+      wireFixedUsd: Number(PRICING_DEFAULTS.wireFixedFeeUsd),
+      standardFixedUsd: Number(PRICING_DEFAULTS.fixedSendFeeUsd),
+    });
+    expect(pricing.sendFeePercent).toBe(1);
+    expect(pricing.walletSurchargePercent).toBe(0.25);
+    expect(pricing.achFixedUsd).toBe(10);
+    expect(pricing.wireFixedUsd).toBe(25);
+    const rails = bridgeRails(pricing);
+    expect(rails.map((rail) => [rail.id, rail.fixedUsd])).toEqual([
+      ["ach", 10],
+      ["wire", 25],
+      ["sepa", 10],
+      ["pix", 10],
+      ["spei", 10],
+      ["fps", 10],
+    ]);
+    expect(bridgeClientPercent(1, 0.25, true)).toBe(1.25);
+    expect(bridgeClientPercent(1, 0.25, false)).toBe(1);
+    expect(clientFeeUsd(1814.38, 1.25, 10)).toBe(32.68);
+    expect(clientFeeUsd(1814.38, 1, 10)).toBe(28.14);
+
+    const card = presentClientQuote({
+      amount: 1814.38,
+      side: "foreign",
+      baseRate: 12.16,
+      adjustmentPercent: 0.5,
+      currency: "usdc",
+      direction: "bob-to-foreign",
+      showRate: true,
+      showNoFee: false,
+      feeUsd: clientFeeUsd(1814.38, bridgeClientPercent(1, 0.25, true), 10) ?? 0,
+      feeLabel: "Comisión ACH",
+      showFeeLine: true,
+    });
+    expect(card.card.rateLine).toBe("1 USDC = 12,22 Bs");
+    expect(card.card.feeLine).toBe("Comisión ACH: $32.68 · 399,35 Bs");
+    expect(card.card.receive.amount).toBe("$1,814.38");
+    const visible = JSON.stringify(card.card);
+    expect(visible).not.toContain("0,50");
+    expect(visible).not.toContain("1,25");
+    expect(visible).not.toContain("0,25");
+    expect(visible).not.toContain("margen");
+    expect(visible).not.toContain("orquest");
   });
 });

@@ -40,6 +40,7 @@ export type ClientQuoteCard = {
   receive: QuoteSide;
   rateLine: string | null;
   noFee: boolean;
+  feeLine: string | null;
 };
 
 const presetFields: { id: string; label: string; pick: (reading: FxReading) => number | null }[] = [
@@ -193,6 +194,10 @@ export function formatRateLine(rate: number, currency: QuoteCurrency): string {
   return `1 ${code} = ${formatRate(rate)} Bs`;
 }
 
+export function formatFeeLine(title: string, feeUsd: number, feeBob: number): string {
+  return `${title}: ${formatUsdAmount(feeUsd)} · ${formatBobAmount(feeBob)} Bs`;
+}
+
 function foreignSide(currency: QuoteCurrency, usd: number | null): QuoteSide {
   return {
     kind: currency,
@@ -221,6 +226,7 @@ export function buildClientQuote(input: {
   direction: QuoteDirection;
   showRate: boolean;
   showNoFee: boolean;
+  feeLine?: string | null;
 }): ClientQuoteCard {
   const foreign = foreignSide(input.currency, input.usd);
   const local = bobSide(input.bob);
@@ -230,6 +236,7 @@ export function buildClientQuote(input: {
     receive: payingBolivianos ? foreign : local,
     rateLine: input.showRate && input.rate !== null ? formatRateLine(input.rate, input.currency) : null,
     noFee: input.showNoFee,
+    feeLine: input.feeLine ?? null,
   };
 }
 
@@ -242,24 +249,43 @@ export function presentClientQuote(input: {
   direction: QuoteDirection;
   showRate: boolean;
   showNoFee: boolean;
-}): { card: ClientQuoteCard; finalRate: number | null; usd: number | null; bob: number | null } {
+  feeUsd?: number;
+  feeLabel?: string | null;
+  showFeeLine?: boolean;
+}): {
+  card: ClientQuoteCard;
+  finalRate: number | null;
+  usd: number | null;
+  bob: number | null;
+  feeUsd: number;
+  feeBob: number;
+} {
   const rate =
     input.baseRate !== null && input.adjustmentPercent !== null
       ? finalRate(input.baseRate, input.adjustmentPercent)
       : null;
   const amounts = input.amount !== null && rate !== null ? quoteAmounts(input.amount, input.side, rate) : null;
+  const feeUsd = amounts && rate && input.feeUsd && input.feeUsd > 0 ? roundMoney(input.feeUsd) : 0;
+  const feeBob = feeUsd > 0 && rate ? roundMoney(feeUsd * rate) : 0;
+  const payUsd = amounts && feeUsd > 0 && input.direction === "foreign-to-bob" ? roundMoney(amounts.usd + feeUsd) : amounts?.usd ?? null;
+  const payBob = amounts && feeUsd > 0 && input.direction === "bob-to-foreign" ? roundMoney(amounts.bob + feeBob) : amounts?.bob ?? null;
+  const feeLine =
+    input.showFeeLine && feeUsd > 0 && input.feeLabel ? formatFeeLine(input.feeLabel, feeUsd, feeBob) : null;
   return {
     finalRate: rate,
     usd: amounts?.usd ?? null,
     bob: amounts?.bob ?? null,
+    feeUsd,
+    feeBob,
     card: buildClientQuote({
-      usd: amounts?.usd ?? null,
-      bob: amounts?.bob ?? null,
+      usd: payUsd,
+      bob: payBob,
       rate,
       currency: input.currency,
       direction: input.direction,
       showRate: input.showRate,
-      showNoFee: input.showNoFee,
+      showNoFee: feeUsd > 0 ? false : input.showNoFee,
+      feeLine,
     }),
   };
 }
