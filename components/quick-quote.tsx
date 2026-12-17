@@ -6,6 +6,7 @@ import {
   MAX_ADJUSTMENT,
   MIN_ADJUSTMENT,
   clampAdjustment,
+  DEFAULT_QUOTE_ADJUSTMENT,
   formatPercentInput,
   formatRate,
   formatRateInput,
@@ -28,7 +29,7 @@ export function QuickQuote({ seed }: { seed: QuoteSeed }) {
   const [showNoFee, setShowNoFee] = useState(true);
   const [amountText, setAmountText] = useState("1814.38");
   const [rateText, setRateText] = useState(formatRateInput(seed.rate));
-  const [adjustText, setAdjustText] = useState("0");
+  const [adjustText, setAdjustText] = useState(formatPercentInput(DEFAULT_QUOTE_ADJUSTMENT));
   const [shareNote, setShareNote] = useState<string | null>(null);
   const [busy, setBusy] = useState<"png" | "copy" | null>(null);
 
@@ -181,8 +182,8 @@ export function QuickQuote({ seed }: { seed: QuoteSeed }) {
               <p className="help">
                 {matchedPreset
                   ? `${matchedPreset.label}${seed.asOf ? ` · ${seed.asOf}` : ""}. Puede cambiarlo; no se guarda.`
-                  : seed.presets.length === 0 && base !== null && Math.abs(base - seed.rate) < 0.00005
-                    ? "No hay una lectura guardada. El valor inicial es 12,16 y puede cambiarlo."
+                  : base !== null && Math.abs(base - seed.rate) < 0.00005 && seed.source === "Referencia inicial"
+                    ? "No hay Binance compra ni TCO. El valor inicial es 12,16 y puede cambiarlo."
                     : "Valor editado para esta cotización. No se guarda."}
               </p>
             </div>

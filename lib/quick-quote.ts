@@ -1,7 +1,10 @@
 import type { FxReading } from "./fx-board";
 
-/** Bolivianos por 1 USD/USDC cuando el portal todavía no tiene una lectura. */
+/** Bolivianos por 1 USD/USDC cuando no hay Binance compra ni TCO. */
 export const DEFAULT_QUOTE_RATE = 12.16;
+
+/** Ajuste inicial sobre el tipo de cambio base. */
+export const DEFAULT_QUOTE_ADJUSTMENT = 0.5;
 
 export const MIN_ADJUSTMENT = -50;
 export const MAX_ADJUSTMENT = 50;
@@ -43,8 +46,6 @@ const presetFields: { id: string; label: string; pick: (reading: FxReading) => n
   { id: "tco", label: "TCO BCB", pick: (reading) => reading.tco },
   { id: "binance-compra", label: "Binance compra", pick: (reading) => reading.binanceCompra },
   { id: "binance-venta", label: "Binance venta", pick: (reading) => reading.binanceVenta },
-  { id: "okx-compra", label: "OKX compra", pick: (reading) => reading.okxCompra },
-  { id: "okx-venta", label: "OKX venta", pick: (reading) => reading.okxVenta },
 ];
 
 function usableRate(value: number | null): number | null {
@@ -60,9 +61,11 @@ export function quoteSeedFromReading(reading: FxReading | null, asOf: string | n
       if (rate !== null) presets.push({ id: field.id, label: field.label, rate });
     }
   }
-  const preferred = presets[0];
+  const binanceBuy = presets.find((preset) => preset.id === "binance-compra");
+  const tco = presets.find((preset) => preset.id === "tco");
+  const preferred = binanceBuy ?? tco;
   if (!preferred) {
-    return { rate: DEFAULT_QUOTE_RATE, source: "Referencia inicial", asOf: null, presets: [] };
+    return { rate: DEFAULT_QUOTE_RATE, source: "Referencia inicial", asOf: presets.length > 0 ? asOf : null, presets };
   }
   return { rate: preferred.rate, source: preferred.label, asOf, presets };
 }

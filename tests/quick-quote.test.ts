@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { FxReading } from "@/lib/fx-board";
 import {
+  DEFAULT_QUOTE_ADJUSTMENT,
   DEFAULT_QUOTE_RATE,
   buildClientQuote,
   finalRate,
@@ -26,30 +27,51 @@ const reading: FxReading = {
 };
 
 describe("cotización rápida", () => {
-  it("precarga el TCO y ofrece el resto de la lectura", () => {
+  it("precarga Binance compra y deja TCO y Binance venta como atajos", () => {
     const seed = quoteSeedFromReading(reading, "Martes 01/12");
-    expect(seed.rate).toBe(11.91);
-    expect(seed.source).toBe("TCO BCB");
-    expect(seed.asOf).toBe("Martes 01/12");
-    expect(seed.presets.map((preset) => preset.id)).toEqual([
-      "tco",
-      "binance-compra",
-      "binance-venta",
-      "okx-compra",
-      "okx-venta",
-    ]);
-  });
-
-  it("si no hay TCO usa la primera punta disponible", () => {
-    const seed = quoteSeedFromReading({ ...reading, tco: null }, "Martes 01/12");
     expect(seed.rate).toBe(12.04);
     expect(seed.source).toBe("Binance compra");
+    expect(seed.asOf).toBe("Martes 01/12");
+    expect(seed.presets.map((preset) => preset.id)).toEqual(["tco", "binance-compra", "binance-venta"]);
+    expect(JSON.stringify(seed)).not.toContain("okx");
+    expect(JSON.stringify(seed)).not.toContain("OKX");
   });
 
-  it("sin lecturas parte de 12,16", () => {
+  it("si no hay Binance compra usa el TCO", () => {
+    const seed = quoteSeedFromReading({ ...reading, binanceCompra: null }, "Martes 01/12");
+    expect(seed.rate).toBe(11.91);
+    expect(seed.source).toBe("TCO BCB");
+    expect(seed.presets.map((preset) => preset.id)).toEqual(["tco", "binance-venta"]);
+  });
+
+  it("sin Binance compra ni TCO parte de 12,16", () => {
     const seed = quoteSeedFromReading(null, null);
     expect(seed).toEqual({ rate: DEFAULT_QUOTE_RATE, source: "Referencia inicial", asOf: null, presets: [] });
     expect(DEFAULT_QUOTE_RATE).toBe(12.16);
+    const onlySell = quoteSeedFromReading({ ...reading, tco: null, binanceCompra: null }, "Martes 01/12");
+    expect(onlySell.rate).toBe(12.16);
+    expect(onlySell.source).toBe("Referencia inicial");
+    expect(onlySell.presets.map((preset) => preset.id)).toEqual(["binance-venta"]);
+  });
+
+  it("el ajuste inicial es +0,50 % sobre la base", () => {
+    expect(DEFAULT_QUOTE_ADJUSTMENT).toBe(0.5);
+    expect(formatPercentInput(DEFAULT_QUOTE_ADJUSTMENT)).toBe("0,50");
+    const seed = quoteSeedFromReading(reading, "Martes 01/12");
+    const presented = presentClientQuote({
+      amount: 1814.38,
+      side: "foreign",
+      baseRate: seed.rate,
+      adjustmentPercent: DEFAULT_QUOTE_ADJUSTMENT,
+      currency: "usdc",
+      direction: "bob-to-foreign",
+      showRate: true,
+      showNoFee: true,
+    });
+    expect(presented.finalRate).toBe(12.1);
+    expect(presented.card.rateLine).toBe("1 USDC = 12,10 Bs");
+    expect(JSON.stringify(presented.card)).not.toContain("0,50");
+    expect(JSON.stringify(presented.card)).not.toContain("12,04");
   });
 
   it("convierte 1814.38 USDC a 12,16 en 22.062,86 Bs", () => {
