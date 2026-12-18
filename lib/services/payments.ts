@@ -17,6 +17,7 @@ import {
   quoteFromReceiveAmount,
 } from "../send-quote";
 import { getPricing } from "../settings";
+import { syncTransferOperation } from "../operations/service";
 import { companyBalance } from "./ledger";
 import QRCode from "qrcode";
 
@@ -36,6 +37,7 @@ export async function createPayout(input: {
   if (input.fiatAmount) return createQuotedPayout(input);
   const existing = await prisma.transfer.findUnique({ where: { idempotencyKey: input.idempotencyKey } });
   if (existing) {
+    await syncTransferOperation(existing.id, { notify: true });
     return {
       ok: true,
       transferId: existing.id,
@@ -160,6 +162,7 @@ export async function createPayout(input: {
     metadata: { amount: input.amount, fee, total, state: transfer.state, rail: beneficiary.rail },
   });
 
+  await syncTransferOperation(transfer.id, { notify: true });
   const body = { ok: true, mode: "wallet", transferId: transfer.id, state: transfer.state, fee, total, replayed: false };
   await finishIdempotency(input.idempotencyKey, 201, body);
   return body;
@@ -178,6 +181,7 @@ async function createQuotedPayout(input: {
 }) {
   const existing = await prisma.transfer.findUnique({ where: { idempotencyKey: input.idempotencyKey } });
   if (existing) {
+    await syncTransferOperation(existing.id, { notify: true });
     const parsed = JSON.parse(existing.responseJson) as { clientInstructions?: Record<string, unknown> };
     if (parsed.clientInstructions) {
       return { ok: true, mode: "instructions", transferId: existing.id, replayed: true, ...parsed.clientInstructions };
@@ -278,6 +282,7 @@ async function createQuotedPayout(input: {
       ip: input.ip,
       metadata: { mode: "wallet", rail: method.id, total: quoted.usdcTotal },
     });
+    await syncTransferOperation(transfer.id, { notify: true });
     return { ok: true, mode: "wallet", transferId: transfer.id, state: transfer.state, fee: quoted.totalFees, total: quoted.usdcTotal, replayed: false };
   }
 
@@ -369,5 +374,6 @@ async function createQuotedPayout(input: {
     ip: input.ip,
     metadata: { mode: "instructions", rail: method.id },
   });
+  await syncTransferOperation(transfer.id, { notify: true });
   return { ok: true, mode: "instructions", transferId: transfer.id, state: "awaiting_funds", replayed: false, ...clientInstructions };
 }

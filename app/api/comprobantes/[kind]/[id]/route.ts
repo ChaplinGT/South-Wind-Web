@@ -6,7 +6,9 @@ import { isMockMode } from "@/lib/env";
 import { formatAmount, formatDateTime } from "@/lib/format";
 import { directionLabel, labelOf, transferStateLabel } from "@/lib/labels";
 import { railLabel } from "@/lib/rails";
-import { renderReceiptPdf } from "@/lib/statements/pdf";
+import { operationReceiptView } from "@/lib/operations/receipt";
+import { getVisibleOperation } from "@/lib/operations/service";
+import { renderOperationReceiptPdf, renderReceiptPdf } from "@/lib/statements/pdf";
 import { requireUser } from "@/lib/session";
 
 export const runtime = "nodejs";
@@ -41,6 +43,13 @@ export async function GET(_request: Request, context: { params: Promise<{ kind: 
         ],
       });
       return pdfResponse(pdf, `comprobante-${transfer.reference}.pdf`);
+    }
+    if (kind === "operacion") {
+      const operation = await getVisibleOperation(id, session);
+      if (!operation) throw new AppError("No encontramos la operación.", 404);
+      const view = operationReceiptView(operation);
+      const pdf = await renderOperationReceiptPdf(view);
+      return pdfResponse(pdf, `comprobante-${operation.reference}.pdf`);
     }
     if (kind === "conversion") {
       const conversion = await prisma.conversionRequest.findFirst({

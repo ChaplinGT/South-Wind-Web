@@ -5,6 +5,7 @@ import { receiveNetUsdc } from "../pricing";
 import { getPricing } from "../settings";
 import { drainConfirmsPayment, matchDrainOrder } from "../wallet-sends";
 import { isFailureState } from "./ledger";
+import { syncLiquidacionOperation, syncTransferOperation } from "../operations/service";
 import { confirmWalletPayment } from "./orders";
 import { provisionCompany } from "./provision";
 import type { BridgeWebhookEvent } from "../bridge/types";
@@ -77,6 +78,7 @@ export async function applyTransfer(event: BridgeWebhookEvent) {
       settledAt: state === "payment_processed" ? new Date() : transfer.settledAt,
     },
   });
+  await syncTransferOperation(transfer.id, { notify: true });
   if (isFailureState(state)) {
     const reversal = await prisma.ledgerEntry.findFirst({
       where: { transferId: transfer.id, kind: "payout_reversal" },
@@ -147,12 +149,15 @@ async function applyVirtualAccount(event: BridgeWebhookEvent) {
     : null;
   if (virtualAccount?.destinationMode === "southwind") {
     const existing = await prisma.liquidacionBob.findFirst({ where: { companyId: company.id, reference } });
-    if (existing) return;
+    if (existing) {
+      await syncLiquidacionOperation(existing.id, { notify: true });
+      return;
+    }
     const bank = await prisma.bolivianAccount.findFirst({ where: { companyId: company.id, isDefault: true } });
     const pricing = await getPricing();
     const bridgeCollectsFlat = virtualAccount.feeMode === "fee_config";
     const net = receiveNetUsdc(amount, pricing.fixedReceiveFeeUsd, !bridgeCollectsFlat);
-    await prisma.liquidacionBob.create({
+    const created = await prisma.liquidacionBob.create({
       data: {
         companyId: company.id,
         virtualAccountId: virtualAccount.id,
@@ -168,6 +173,7 @@ async function applyVirtualAccount(event: BridgeWebhookEvent) {
           : "El cargo fijo se descuenta en esta liquidación. La tasa se fija al marcar pagado.",
       },
     });
+    await syncLiquidacionOperation(created.id, { notify: true });
     return;
   }
   const duplicate = await prisma.ledgerEntry.findFirst({ where: { companyId: company.id, reference } });
