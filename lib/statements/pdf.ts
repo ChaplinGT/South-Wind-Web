@@ -292,3 +292,58 @@ function drawReceipt(doc: PDFKit.PDFDocument, input: ReceiptPdfInput, qr: Buffer
   );
   void input.mock;
 }
+
+export type OperationReceiptPdfInput = {
+  reference: string;
+  issuedAtLabel: string;
+  clientName: string;
+  clientNit: string | null;
+  beneficiaryName: string;
+  destinationLabel: string;
+  railLabel: string;
+  depositedLabel: string;
+  receivedLabel: string;
+  finalRateLabel: string | null;
+  clientFeeLabel: string | null;
+  milestones: { label: string; at: string | null }[];
+};
+
+export async function renderOperationReceiptPdf(input: OperationReceiptPdfInput): Promise<Buffer> {
+  return toBuffer((doc) => drawOperationReceipt(doc, input));
+}
+
+function drawOperationReceipt(doc: PDFKit.PDFDocument, input: OperationReceiptPdfInput) {
+  const logo = path.join(process.cwd(), "public", "brand", "logo-horizontal.png");
+  doc.rect(0, 0, doc.page.width, 78).fill(teal);
+  if (fs.existsSync(logo)) doc.image(logo, 28, 14, { height: 50 });
+  doc.fillColor("#FFFFFF").font("Display").fontSize(12).text("COMPROBANTE DE OPERACIÓN", 250, 28, { width: 310, align: "right" });
+  doc.font("Body").fontSize(9).text(input.reference, 250, 48, { width: 310, align: "right" });
+
+  doc.fillColor(ink).font("Display").fontSize(16).text(legalEntity.name, 36, 98);
+  doc.font("Body").fontSize(9).fillColor(muted).text(`Emitido ${input.issuedAtLabel}`, 36, 122);
+
+  const rows: [string, string][] = [
+    ["Cliente", input.clientNit ? `${input.clientName} · NIT ${input.clientNit}` : input.clientName],
+    ["Beneficiario", input.beneficiaryName],
+    ["Destino", input.destinationLabel],
+    ["Riel", input.railLabel],
+    ["Monto depositado", input.depositedLabel],
+    ["Monto recibido", input.receivedLabel],
+  ];
+  if (input.finalRateLabel) rows.push(["Tipo de cambio final", input.finalRateLabel]);
+  if (input.clientFeeLabel) rows.push(["Comisión", input.clientFeeLabel]);
+  for (const milestone of input.milestones) {
+    rows.push([milestone.label, milestone.at ?? "Pendiente"]);
+  }
+
+  let y = 150;
+  for (const [label, value] of rows) {
+    doc.fillColor(muted).font("Body").fontSize(8).text(label, 36, y);
+    doc.fillColor(ink).font("Body").fontSize(10).text(value, 180, y - 2, { width: 370 });
+    y += 24;
+    doc.moveTo(36, y - 8).lineTo(559, y - 8).strokeColor(line).stroke();
+  }
+  y += 18;
+  doc.fillColor(muted).font("Body").fontSize(8).text("Powered by Bridge", 36, y, { width: 523, align: "center" });
+  doc.text("Los servicios financieros regulados son prestados por Bridge.", 36, y + 14, { width: 523, align: "center" });
+}

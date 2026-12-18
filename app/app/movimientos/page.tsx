@@ -2,6 +2,7 @@ import { TransferPill, ConversionPill, Pill } from "@/components/ui";
 import { prisma } from "@/lib/db";
 import { formatAmount, formatDateShort } from "@/lib/format";
 import { kindLabel, labelOf } from "@/lib/labels";
+import { listOperations } from "@/lib/operations/service";
 import { requireClient } from "@/lib/session";
 
 export const dynamic = "force-dynamic";
@@ -14,13 +15,15 @@ export default async function MovementsPage({
 }) {
   const session = await requireClient();
   const filters = await searchParams;
-  const [entries, transfers, conversions] = await Promise.all([
+  const [entries, transfers, conversions, operations] = await Promise.all([
     prisma.ledgerEntry.findMany({ where: { companyId: session.companyId }, orderBy: { postedAt: "desc" } }),
     prisma.transfer.findMany({ where: { companyId: session.companyId } }),
     prisma.conversionRequest.findMany({ where: { companyId: session.companyId } }),
+    listOperations(session.companyId),
   ]);
   const transferById = new Map(transfers.map((item) => [item.id, item]));
   const conversionById = new Map(conversions.map((item) => [item.id, item]));
+  const operationBySource = new Map(operations.map((item) => [`${item.sourceType}:${item.sourceId}`, item]));
   const desde = filters.desde ? dayStart(filters.desde) : null;
   const hasta = filters.hasta ? dayEnd(filters.hasta) : null;
   const visible = entries.filter((entry) => {
@@ -53,6 +56,11 @@ export default async function MovementsPage({
         {visible.map((entry) => {
           const transfer = entry.transferId ? transferById.get(entry.transferId) : undefined;
           const conversion = entry.conversionId ? conversionById.get(entry.conversionId) : undefined;
+          const operation = transfer
+            ? operationBySource.get(`transfer:${transfer.id}`)
+            : conversion
+              ? operationBySource.get(`conversion:${conversion.id}`)
+              : undefined;
           return (
             <article key={entry.id} className="card flex flex-wrap items-start justify-between gap-3">
               <div>
@@ -67,8 +75,10 @@ export default async function MovementsPage({
               <div className="text-right">
                 <p className="font-semibold">{entry.credit !== "0.00" ? formatAmount(entry.credit) : formatAmount(entry.debit)}</p>
                 <p className="text-xs text-teal-900/60">{entry.credit !== "0.00" ? "Abono" : "Cargo"}</p>
-                {transfer ? <a className="mt-2 inline-block text-sm font-semibold text-teal-800" href={`/api/comprobantes/pago/${transfer.id}`}>Comprobante</a> : null}
-                {conversion ? <a className="mt-2 inline-block text-sm font-semibold text-teal-800" href={`/api/comprobantes/conversion/${conversion.id}`}>Comprobante</a> : null}
+                {operation ? <a className="mt-2 inline-block text-sm font-semibold text-teal-800" href={`/app/operaciones/${operation.id}`}>Ver etapas</a> : null}
+                {operation ? <a className="mt-2 ml-3 inline-block text-sm font-semibold text-teal-800" href={`/comprobantes/operacion/${operation.id}`}>Comprobante de operación</a> : null}
+                {transfer ? <a className="mt-2 ml-3 inline-block text-sm font-semibold text-teal-800" href={`/api/comprobantes/pago/${transfer.id}`}>Comprobante</a> : null}
+                {conversion && !operation ? <a className="mt-2 inline-block text-sm font-semibold text-teal-800" href={`/api/comprobantes/conversion/${conversion.id}`}>Comprobante</a> : null}
               </div>
             </article>
           );

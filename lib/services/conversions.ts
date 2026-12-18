@@ -6,6 +6,7 @@ import { canTransact } from "../kyb";
 import { isMockMode } from "../env";
 import { getMockBridge } from "../bridge/mock";
 import { add, cmp, sub } from "../money";
+import { syncConversionOperation } from "../operations/service";
 import { companyBalance } from "./ledger";
 
 export async function createConversion(input: {
@@ -62,6 +63,7 @@ export async function createConversion(input: {
     ip: input.ip,
     metadata: { direction: input.direction, amount: input.amount },
   });
+  await syncConversionOperation(conversion.id, { notify: true });
   return conversion;
 }
 
@@ -138,5 +140,6 @@ export async function updateConversion(input: {
     ip: input.ip,
     metadata: { status: input.status, reference: input.reference },
   });
+  await syncConversionOperation(updated.id, { notify: true });
   return updated;
 }

@@ -288,9 +288,9 @@ function Breakdown({ method, quote }: { method: TransferChoice; quote: SendBreak
       <p className="text-sm font-semibold">Desglose de comisiones</p>
       <dl className="mt-2 space-y-1 text-sm">
         <Row label={method.feeTitle} value={formatAmount(quote.fixedFee)} />
-        <Row label={`Comisión porcentual (${quote.percent} %)`} value={formatAmount(quote.percentFee)} />
+        <Row label="Comisión" value={formatAmount(quote.percentFee)} />
         <Row label="Comisiones totales" value={formatAmount(quote.totalFees)} />
-        {method.currency !== "usd" ? <Row label="Tipo de cambio aplicado" value={`1 USDC = ${quote.fxPerUsd.toFixed(4)} ${method.currency.toUpperCase()}`} /> : null}
+        {method.currency !== "usd" ? <Row label="Tipo de cambio final" value={`1 USDC = ${quote.fxPerUsd.toFixed(4)} ${method.currency.toUpperCase()}`} /> : null}
         <Row label={`Monto a recibir en ${method.currency.toUpperCase()}`} value={formatAmount(quote.fiatAmount, method.currency)} />
         <Row label="Monto total a enviar" value={formatAmount(quote.usdcTotal)} />
       </dl>

@@ -64,6 +64,7 @@ export const auditActionLabel: Record<string, string> = {
   "markup.update": "Márgenes de tipo de cambio actualizados",
   "deposit.simulated": "Depósito simulado",
   "webhook.processed": "Evento de Bridge procesado",
+  "operation.stage": "Etapa de la operación actualizada",
 };
 
 export function labelOf(map: Record<string, string>, key: string): string {

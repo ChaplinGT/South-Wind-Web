@@ -6,6 +6,7 @@ import { quoteBobProceeds, quoteDirectSend } from "../pricing";
 import { bobReference } from "../rates";
 import { getPricing, getSouthWindWallet } from "../settings";
 import { findRecentUsdcTransfers, receiptPaysFee } from "../usdc-watch";
+import { syncLiquidacionOperation, syncOrderOperation } from "../operations/service";
 import { assignFeeTransfers, statusFromLegs, usdcToRaw } from "../wallet-sends";
 import { usdcToken } from "../chains";
 
@@ -66,13 +67,14 @@ export async function createPaymentOrder(input: {
     entityType: "payment_order",
     entityId: order.id,
     ip: input.ip,
-    metadata: {
+      metadata: {
       bobAmount: priced.bobAmount,
       usdcAmount: priced.usdcAmount,
       rate: priced.rate,
       fixedFeeUsd: priced.fixedFeeUsd,
     },
   });
+  await syncOrderOperation(order.id, { notify: true });
   return { ...order, sendFeeUsdc: priced.sendFeeUsdc, beneficiaryUsdc: priced.beneficiaryUsdc };
 }
 
@@ -134,6 +136,7 @@ export async function createSelfSendOrder(input: {
     ip: input.ip,
     metadata: { kind: "wallet", usdcAmount: quote.usdcAmount, fixedFeeUsd: quote.fixedFeeUsd, feeChain: quote.feeChain },
   });
+  await syncOrderOperation(order.id, { notify: true });
   await reconcileWalletFees(input.companyId);
   const fresh = await prisma.paymentOrder.findUnique({ where: { id: order.id } });
   return {
@@ -157,7 +160,7 @@ async function markLeg(orderId: string, leg: "fee" | "payment", txHash: string, 
   if (leg === "payment" && current.paymentLegStatus === "confirmado") return current;
   const feeLeg = leg === "fee" ? "confirmado" : current.feeLegStatus;
   const paymentLeg = leg === "payment" ? "confirmado" : current.paymentLegStatus;
-  return prisma.paymentOrder.update({
+  const updated = await prisma.paymentOrder.update({
     where: { id: current.id },
     data: {
       feeLegStatus: feeLeg,
@@ -168,6 +171,8 @@ async function markLeg(orderId: string, leg: "fee" | "payment", txHash: string, 
       status: statusFromLegs(feeLeg, paymentLeg),
     },
   });
+  await syncOrderOperation(updated.id, { notify: true });
+  return updated;
 }
 
 export async function confirmWalletFeeByAdmin(orderId: string, txHash: string, actorId: string, ip?: string | null) {
@@ -265,6 +270,7 @@ export async function updatePaymentOrder(input: {
     where: { id: order.id },
     data: { status: input.status, txHash: input.txHash?.trim() || order.txHash },
   });
+  await syncOrderOperation(updated.id, { notify: true });
   await audit({
     actorId: input.actorId,
     companyId: order.companyId,
@@ -310,6 +316,7 @@ export async function updateLiquidacion(input: {
     data.quotedAt = new Date(quote.at);
   }
   const updated = await prisma.liquidacionBob.update({ where: { id: row.id }, data });
+  await syncLiquidacionOperation(updated.id, { notify: true });
   await audit({
     actorId: input.actorId,
     companyId: row.companyId,

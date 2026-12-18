@@ -12,7 +12,6 @@ export function TwoSends({
   paymentAddress,
   paymentQr,
   paymentStatus,
-  sendFeePercent,
   sendFeeUsdc,
 }: {
   feeAmount: string;
@@ -40,7 +39,7 @@ export function TwoSends({
       <SendCard
         title="2. Pago al beneficiario"
         amount={`${paymentAmount} USDC`}
-        detail={sendFeePercent ? `Comisión de este envío: ${sendFeeUsdc ?? ""} USDC (${sendFeePercent} %).` : "Envío del monto al beneficiario."}
+        detail={sendFeeUsdc ? `Comisión de este envío: ${sendFeeUsdc} USDC.` : "Envío del monto al beneficiario."}
         address={paymentAddress}
         qr={paymentQr}
         status={paymentStatus}
