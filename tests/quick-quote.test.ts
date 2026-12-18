@@ -12,7 +12,10 @@ import {
 import {
   DEFAULT_QUOTE_ADJUSTMENT,
   DEFAULT_QUOTE_RATE,
+  MAX_ADJUSTMENT,
+  MIN_ADJUSTMENT,
   buildClientQuote,
+  clampAdjustment,
   finalRate,
   formatBobAmount,
   formatPercentInput,
@@ -134,8 +137,8 @@ describe("cotización rápida", () => {
     expect(presented.card.rateLine).toBe("1 USDC = 12,16 Bs");
     expect(presented.card.pay).toMatchObject({ kind: "bob", code: "Bs", minor: "BOB", amount: "22.062,86", suffix: "Bs" });
     expect(presented.card.receive).toMatchObject({ kind: "usdc", code: "USDC", amount: "$1,814.38" });
-    expect(presented.card.feeLine).toBeNull();
-    expect(Object.keys(presented.card).sort()).toEqual(["feeLine", "noFee", "pay", "rateLine", "receive"]);
+    expect(presented.card.breakdown).toBeNull();
+    expect(Object.keys(presented.card).sort()).toEqual(["breakdown", "noFee", "pay", "rateLine", "receive"]);
     const visible = JSON.stringify(presented.card);
     expect(visible).not.toContain("21,6");
     expect(visible).not.toContain("10,00");
@@ -158,7 +161,7 @@ describe("cotización rápida", () => {
     expect(hidden.pay.kind).toBe("usd");
     expect(hidden.pay.code).toBe("USD");
     expect(hidden.receive.kind).toBe("bob");
-    expect(hidden.feeLine).toBeNull();
+    expect(hidden.breakdown).toBeNull();
     expect(JSON.stringify(hidden)).not.toContain("12,16");
   });
 
@@ -175,7 +178,6 @@ describe("cotización rápida", () => {
       showRate: true,
       showNoFee: true,
       feeUsd: 30,
-      feeLabel: "Comisión ACH",
       showFeeLine: true,
     });
     expect(shown.usd).toBe(1814.38);
@@ -184,7 +186,11 @@ describe("cotización rápida", () => {
     expect(shown.card.pay.amount).toBe("22.427,66");
     expect(shown.card.receive.amount).toBe("$1,814.38");
     expect(shown.card.noFee).toBe(false);
-    expect(shown.card.feeLine).toBe("Comisión ACH: $30.00 · 364,80 Bs");
+    expect(shown.card.breakdown).toEqual({
+      fxAmount: "22.062,86 Bs",
+      fee: "364,80 Bs",
+      total: "22.427,66 Bs",
+    });
     const visible = JSON.stringify(shown.card);
     expect(visible).not.toContain("ajuste");
     expect(visible).not.toContain("margen");
@@ -200,10 +206,9 @@ describe("cotización rápida", () => {
       showRate: true,
       showNoFee: true,
       feeUsd: 50,
-      feeLabel: "Comisión SWIFT",
       showFeeLine: false,
     });
-    expect(hidden.card.feeLine).toBeNull();
+    expect(hidden.card.breakdown).toBeNull();
     expect(hidden.card.noFee).toBe(false);
     expect(hidden.card.pay.amount).toBe("$1,864.38");
     expect(hidden.card.receive.amount).toBe("22.062,86");
@@ -246,12 +251,18 @@ describe("cotización rápida", () => {
       showRate: true,
       showNoFee: false,
       feeUsd: clientFeeUsd(1814.38, bridgeClientPercent(1, 0.25, true), 10) ?? 0,
-      feeLabel: "Comisión ACH",
       showFeeLine: true,
     });
     expect(card.card.rateLine).toBe("1 USDC = 12,22 Bs");
-    expect(card.card.feeLine).toBe("Comisión ACH: $32.68 · 399,35 Bs");
+    expect(card.card.breakdown).toEqual({
+      fxAmount: "22.171,72 Bs",
+      fee: "399,35 Bs",
+      total: "22.571,07 Bs",
+    });
     expect(card.card.receive.amount).toBe("$1,814.38");
+    expect(clampAdjustment(5)).toBe(MAX_ADJUSTMENT);
+    expect(clampAdjustment(-4)).toBe(MIN_ADJUSTMENT);
+    expect(clampAdjustment(0.5)).toBe(0.5);
     const visible = JSON.stringify(card.card);
     expect(visible).not.toContain("0,50");
     expect(visible).not.toContain("1,25");

@@ -6,8 +6,8 @@ export const DEFAULT_QUOTE_RATE = 12.16;
 /** Ajuste inicial sobre el tipo de cambio base. */
 export const DEFAULT_QUOTE_ADJUSTMENT = 0.5;
 
-export const MIN_ADJUSTMENT = -50;
-export const MAX_ADJUSTMENT = 50;
+export const MIN_ADJUSTMENT = -3;
+export const MAX_ADJUSTMENT = 3;
 
 export type QuoteCurrency = "usdc" | "usd";
 export type AmountSide = "foreign" | "bob";
@@ -34,13 +34,20 @@ export type QuoteSide = {
   suffix: string | null;
 };
 
+/** Desglose visible para el cliente. Solo importes, en la moneda del depósito. */
+export type QuoteBreakdown = {
+  fxAmount: string;
+  fee: string;
+  total: string;
+};
+
 /** Lo único que puede pintarse en la tarjeta. No incluye base, ajuste ni margen. */
 export type ClientQuoteCard = {
   pay: QuoteSide;
   receive: QuoteSide;
   rateLine: string | null;
   noFee: boolean;
-  feeLine: string | null;
+  breakdown: QuoteBreakdown | null;
 };
 
 const presetFields: { id: string; label: string; pick: (reading: FxReading) => number | null }[] = [
@@ -194,8 +201,8 @@ export function formatRateLine(rate: number, currency: QuoteCurrency): string {
   return `1 ${code} = ${formatRate(rate)} Bs`;
 }
 
-export function formatFeeLine(title: string, feeUsd: number, feeBob: number): string {
-  return `${title}: ${formatUsdAmount(feeUsd)} · ${formatBobAmount(feeBob)} Bs`;
+function depositMoney(kind: "bob" | "foreign", bob: number, usd: number): string {
+  return kind === "bob" ? `${formatBobAmount(bob)} Bs` : formatUsdAmount(usd);
 }
 
 function foreignSide(currency: QuoteCurrency, usd: number | null): QuoteSide {
@@ -226,7 +233,7 @@ export function buildClientQuote(input: {
   direction: QuoteDirection;
   showRate: boolean;
   showNoFee: boolean;
-  feeLine?: string | null;
+  breakdown?: QuoteBreakdown | null;
 }): ClientQuoteCard {
   const foreign = foreignSide(input.currency, input.usd);
   const local = bobSide(input.bob);
@@ -236,7 +243,7 @@ export function buildClientQuote(input: {
     receive: payingBolivianos ? foreign : local,
     rateLine: input.showRate && input.rate !== null ? formatRateLine(input.rate, input.currency) : null,
     noFee: input.showNoFee,
-    feeLine: input.feeLine ?? null,
+    breakdown: input.breakdown ?? null,
   };
 }
 
@@ -250,7 +257,6 @@ export function presentClientQuote(input: {
   showRate: boolean;
   showNoFee: boolean;
   feeUsd?: number;
-  feeLabel?: string | null;
   showFeeLine?: boolean;
 }): {
   card: ClientQuoteCard;
@@ -267,10 +273,17 @@ export function presentClientQuote(input: {
   const amounts = input.amount !== null && rate !== null ? quoteAmounts(input.amount, input.side, rate) : null;
   const feeUsd = amounts && rate && input.feeUsd && input.feeUsd > 0 ? roundMoney(input.feeUsd) : 0;
   const feeBob = feeUsd > 0 && rate ? roundMoney(feeUsd * rate) : 0;
-  const payUsd = amounts && feeUsd > 0 && input.direction === "foreign-to-bob" ? roundMoney(amounts.usd + feeUsd) : amounts?.usd ?? null;
-  const payBob = amounts && feeUsd > 0 && input.direction === "bob-to-foreign" ? roundMoney(amounts.bob + feeBob) : amounts?.bob ?? null;
-  const feeLine =
-    input.showFeeLine && feeUsd > 0 && input.feeLabel ? formatFeeLine(input.feeLabel, feeUsd, feeBob) : null;
+  const payingBolivianos = input.direction === "bob-to-foreign";
+  const payUsd = amounts && feeUsd > 0 && !payingBolivianos ? roundMoney(amounts.usd + feeUsd) : amounts?.usd ?? null;
+  const payBob = amounts && feeUsd > 0 && payingBolivianos ? roundMoney(amounts.bob + feeBob) : amounts?.bob ?? null;
+  const breakdown =
+    input.showFeeLine && feeUsd > 0 && amounts && payUsd !== null && payBob !== null
+      ? {
+          fxAmount: depositMoney(payingBolivianos ? "bob" : "foreign", amounts.bob, amounts.usd),
+          fee: depositMoney(payingBolivianos ? "bob" : "foreign", feeBob, feeUsd),
+          total: depositMoney(payingBolivianos ? "bob" : "foreign", payBob, payUsd),
+        }
+      : null;
   return {
     finalRate: rate,
     usd: amounts?.usd ?? null,
@@ -285,7 +298,7 @@ export function presentClientQuote(input: {
       direction: input.direction,
       showRate: input.showRate,
       showNoFee: feeUsd > 0 ? false : input.showNoFee,
-      feeLine,
+      breakdown,
     }),
   };
 }

@@ -87,7 +87,6 @@ export function QuickQuote({ seed, pricing }: { seed: QuoteSeed; pricing: QuoteP
     ...quoteInput,
     showNoFee: operation === "zelle" && showNoFee,
     feeUsd: fee.usd ?? undefined,
-    feeLabel: fee.label,
     showFeeLine: operation !== "zelle" && showFeeLine,
   });
   const amountInvalid = amountText.trim() !== "" && amount === null;
@@ -95,7 +94,7 @@ export function QuickQuote({ seed, pricing }: { seed: QuoteSeed; pricing: QuoteP
   const adjustmentInvalid = adjustment.value === null;
   const adjustmentLimited = adjustment.limited;
   const matchedPreset = seed.presets.find((preset) => base !== null && Math.abs(preset.rate - base) < 0.00005);
-  const sliderValue = adjustment.value === null ? 0 : Math.min(10, Math.max(-10, adjustment.value));
+  const sliderValue = adjustment.value === null ? 0 : Math.min(MAX_ADJUSTMENT, Math.max(MIN_ADJUSTMENT, adjustment.value));
 
   function chooseSide(next: AmountSide) {
     if (next === side) return;
@@ -174,62 +173,6 @@ export function QuickQuote({ seed, pricing }: { seed: QuoteSeed; pricing: QuoteP
                 ]}
               />
             </div>
-            {operation === "mesa" ? (
-              <div>
-                <p className="label">Comisión bancaria</p>
-                <Segmented
-                  value={mesaRail}
-                  onChange={(next) => {
-                    setMesaRail(next);
-                    const choice = mesaChoices.find((item) => item.id === next);
-                    if (choice) setMesaFeeText(String(choice.fixedUsd));
-                  }}
-                  options={mesaChoices.map((item) => ({ value: item.id as MesaRail, label: `${item.label} · USD ${item.fixedUsd}` }))}
-                />
-                <FeeField label="Monto de la comisión (USD)" value={mesaFeeText} onChange={setMesaFeeText} invalid={fee.invalid} />
-                <p className="help">ACH parte de USD 30 y SWIFT de USD 50. Puede cambiarlo para esta operación.</p>
-              </div>
-            ) : null}
-            {operation === "bridge" ? (
-              <div className="space-y-3">
-                <div>
-                  <p className="label">Riel</p>
-                  <Segmented
-                    value={bridgeRail}
-                    onChange={(next) => {
-                      setBridgeRail(next);
-                      const choice = bridgeChoices.find((item) => item.id === next);
-                      if (choice) setBridgeFixedText(choice.fixedUsd.toFixed(2));
-                    }}
-                    options={bridgeChoices.map((item) => ({ value: item.id as BridgeRailId, label: item.label }))}
-                  />
-                </div>
-                <FeeField label="Cargo fijo (USD)" value={bridgeFixedText} onChange={setBridgeFixedText} invalid={fee.invalid} />
-                <label className="block max-w-xs">
-                  <span className="label">Comisión de envío (%)</span>
-                  <input className="input tabular-nums" inputMode="decimal" value={sendPercentText} onChange={(event) => setSendPercentText(event.target.value)} />
-                </label>
-                <div>
-                  <p className="label">Wallet del cliente</p>
-                  <Segmented
-                    value={ownWallet ? "own" : "none"}
-                    onChange={(next) => setOwnWallet(next === "own")}
-                    options={[
-                      { value: "own", label: "Wallet propia" },
-                      { value: "none", label: "Sin wallet propia" },
-                    ]}
-                  />
-                </div>
-                <label className="block max-w-xs">
-                  <span className="label">Recargo de wallet (%)</span>
-                  <input className="input tabular-nums" inputMode="decimal" value={surchargeText} onChange={(event) => setSurchargeText(event.target.value)} disabled={!ownWallet} />
-                </label>
-                <p className="help">
-                  Precargado del portal: {formatPercentInput(pricing.sendFeePercent)} % de envío
-                  {ownWallet ? ` más ${formatPercentInput(pricing.walletSurchargePercent)} % porque el cliente tiene wallet propia` : ""}. Sin wallet propia ese recargo no se cobra. El costo interno de Bridge no entra en la tarjeta.
-                </p>
-              </div>
-            ) : null}
             <div>
               <p className="label">Monto</p>
               <Segmented
@@ -253,11 +196,29 @@ export function QuickQuote({ seed, pricing }: { seed: QuoteSeed; pricing: QuoteP
                 />
               </label>
               {amountInvalid ? <p className="error-text">Ingrese un monto válido.</p> : <p className="help">Por defecto el monto está en {unit}. Puede cambiar a bolivianos.</p>}
+              <p className="label mt-4">Moneda en la tarjeta</p>
+              <Segmented
+                value={currency}
+                onChange={setCurrency}
+                options={[
+                  { value: "usdc", label: "USDC", glyph: <CurrencyGlyph kind="usdc" /> },
+                  { value: "usd", label: "USD", glyph: <CurrencyGlyph kind="usd" /> },
+                ]}
+              />
+              <p className="label mt-4">Dirección</p>
+              <Segmented
+                value={direction}
+                onChange={setDirection}
+                options={[
+                  { value: "bob-to-foreign", label: "Deposita en Bs" },
+                  { value: "foreign-to-bob", label: `Deposita en ${unit}` },
+                ]}
+              />
             </div>
 
             <div>
               <label className="block">
-                <span className="label">Tipo de cambio base (Bs por 1 {unit})</span>
+                <span className="label">Tipo de cambio</span>
                 <span className="relative block max-w-xs">
                   <input
                     className="input pr-12 tabular-nums"
@@ -297,10 +258,15 @@ export function QuickQuote({ seed, pricing }: { seed: QuoteSeed; pricing: QuoteP
                     ? "No hay Binance compra ni TCO. El valor inicial es 12,16 y puede cambiarlo."
                     : "Valor editado para esta cotización. No se guarda."}
               </p>
+              <div className="mt-3">
+                <CheckRow checked={showRate} onChange={setShowRate}>
+                  Mostrar la línea del tipo de cambio (1 {unit} = … Bs)
+                </CheckRow>
+              </div>
             </div>
 
             <div>
-              <p className="label">Ajuste sobre el tipo de cambio</p>
+              <p className="label">Ajustes sobre tipo de cambio</p>
               <div className="flex flex-wrap items-center gap-1.5">
                 {nudges.slice(0, 3).map((step) => (
                   <NudgeButton key={step} step={step} onClick={() => nudge(step)} />
@@ -324,72 +290,111 @@ export function QuickQuote({ seed, pricing }: { seed: QuoteSeed; pricing: QuoteP
               <input
                 className="mt-3 w-full accent-teal-800"
                 type="range"
-                min={-10}
-                max={10}
+                min={MIN_ADJUSTMENT}
+                max={MAX_ADJUSTMENT}
                 step={0.05}
                 value={sliderValue}
                 aria-label="Ajuste porcentual"
                 onChange={(event) => setAdjustText(formatPercentInput(Number(event.target.value)))}
               />
               <div className="mt-1 flex justify-between text-[11px] text-teal-900/45">
-                <span>-10 %</span>
+                <span>-3 %</span>
                 <span>0</span>
-                <span>+10 %</span>
+                <span>+3 %</span>
               </div>
               {adjustmentInvalid ? <p className="error-text">Ingrese un porcentaje válido.</p> : null}
-              {adjustmentLimited ? <p className="error-text">El ajuste va de −50 % a 50 %. Se aplicó el límite.</p> : null}
+              {adjustmentLimited ? <p className="error-text">El ajuste va de −3 % a 3 %. Se aplicó el límite.</p> : null}
               <div className="mt-3 rounded-2xl bg-teal-50 px-3 py-2.5 text-sm">
                 <p className="font-semibold text-teal-950">
                   Tipo de cambio final: {presented.finalRate === null ? "—" : `${formatRate(presented.finalRate)} Bs`}
                 </p>
                 <p className="text-teal-900/70">En la tarjeta solo puede salir este número. El porcentaje y la base no.</p>
-                {operation !== "zelle" && presented.feeUsd > 0 ? (
-                  <p className="mt-1 text-teal-900/80">
-                    Comisión al cliente: {formatUsdAmount(presented.feeUsd)} · {formatBobAmount(presented.feeBob)} Bs.
-                    {fee.detail ? ` ${fee.detail}` : ""} Este desglose no sale en la tarjeta.
-                  </p>
-                ) : null}
               </div>
             </div>
 
             <div>
-              <p className="label">Moneda en la tarjeta</p>
-              <Segmented
-                value={currency}
-                onChange={setCurrency}
-                options={[
-                  { value: "usdc", label: "USDC", glyph: <CurrencyGlyph kind="usdc" /> },
-                  { value: "usd", label: "USD", glyph: <CurrencyGlyph kind="usd" /> },
-                ]}
-              />
-            </div>
-
-            <div>
-              <p className="label">Presentación</p>
-              <div className="space-y-2 text-sm">
-                <CheckRow checked={showRate} onChange={setShowRate}>
-                  Mostrar la línea del tipo de cambio (1 {unit} = … Bs)
-                </CheckRow>
-                {operation === "zelle" ? (
+              <p className="label">Comisión</p>
+              {operation === "zelle" ? (
+                <div className="space-y-2 text-sm">
+                  <p className="text-teal-900/70">Sin comisión.</p>
                   <CheckRow checked={showNoFee} onChange={setShowNoFee}>
                     Mostrar la etiqueta Sin comisión
                   </CheckRow>
-                ) : (
+                </div>
+              ) : null}
+              {operation === "mesa" ? (
+                <div className="space-y-3">
+                  <Segmented
+                    value={mesaRail}
+                    onChange={(next) => {
+                      setMesaRail(next);
+                      const choice = mesaChoices.find((item) => item.id === next);
+                      if (choice) setMesaFeeText(String(choice.fixedUsd));
+                    }}
+                    options={mesaChoices.map((item) => ({ value: item.id as MesaRail, label: item.label }))}
+                  />
                   <CheckRow checked={showFeeLine} onChange={setShowFeeLine}>
-                    Mostrar la comisión en la tarjeta
+                    Mostrar monto por TC, comisión y total
                   </CheckRow>
-                )}
-              </div>
-              <p className="label mt-4">Dirección</p>
-              <Segmented
-                value={direction}
-                onChange={setDirection}
-                options={[
-                  { value: "bob-to-foreign", label: "Paga en Bs" },
-                  { value: "foreign-to-bob", label: `Paga en ${unit}` },
-                ]}
-              />
+                </div>
+              ) : null}
+              {operation === "bridge" ? (
+                <div className="space-y-3">
+                  <Segmented
+                    value={bridgeRail}
+                    onChange={(next) => {
+                      setBridgeRail(next);
+                      const choice = bridgeChoices.find((item) => item.id === next);
+                      if (choice) setBridgeFixedText(choice.fixedUsd.toFixed(2));
+                    }}
+                    options={bridgeChoices.map((item) => ({ value: item.id as BridgeRailId, label: item.label }))}
+                  />
+                  <Segmented
+                    value={ownWallet ? "own" : "none"}
+                    onChange={(next) => setOwnWallet(next === "own")}
+                    options={[
+                      { value: "own", label: "Wallet propia" },
+                      { value: "none", label: "Sin wallet propia" },
+                    ]}
+                  />
+                  <CheckRow checked={showFeeLine} onChange={setShowFeeLine}>
+                    Mostrar monto por TC, comisión y total
+                  </CheckRow>
+                </div>
+              ) : null}
             </div>
+
+            {operation !== "zelle" ? (
+              <div>
+                <p className="label">Monto de comisión</p>
+                {operation === "mesa" ? (
+                  <>
+                    <FeeField label="Comisión fija (USD)" value={mesaFeeText} onChange={setMesaFeeText} invalid={fee.invalid} />
+                    <p className="help">ACH parte de USD 30 y SWIFT de USD 50. Puede cambiarlo para esta operación.</p>
+                  </>
+                ) : (
+                  <div className="space-y-3">
+                    <FeeField label="Cargo fijo (USD)" value={bridgeFixedText} onChange={setBridgeFixedText} invalid={fee.invalid} />
+                    <label className="block max-w-xs">
+                      <span className="label">Comisión de envío (%)</span>
+                      <input className="input tabular-nums" inputMode="decimal" value={sendPercentText} onChange={(event) => setSendPercentText(event.target.value)} />
+                    </label>
+                    <label className="block max-w-xs">
+                      <span className="label">Recargo de wallet (%)</span>
+                      <input className="input tabular-nums" inputMode="decimal" value={surchargeText} onChange={(event) => setSurchargeText(event.target.value)} disabled={!ownWallet} />
+                    </label>
+                    <p className="help">
+                      Precargado del portal: {formatPercentInput(pricing.sendFeePercent)} % de envío
+                      {ownWallet ? ` más ${formatPercentInput(pricing.walletSurchargePercent)} % con wallet propia` : ". Sin wallet propia ese recargo no se cobra"}. El costo interno de Bridge no entra en la tarjeta.
+                    </p>
+                  </div>
+                )}
+                <p className="mt-3 text-sm font-semibold text-teal-950">
+                  Comisión resultante: {presented.feeUsd > 0 ? `${formatUsdAmount(presented.feeUsd)} · ${formatBobAmount(presented.feeBob)} Bs` : "—"}
+                </p>
+                {fee.detail ? <p className="help">{fee.detail} Este porcentaje no sale en la tarjeta.</p> : null}
+              </div>
+            ) : null}
           </div>
         </div>
 
