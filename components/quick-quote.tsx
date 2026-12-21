@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { CurrencyGlyph, QuoteCard } from "@/components/quote-card";
 import {
   bridgeClientPercent,
@@ -12,6 +12,7 @@ import {
   type QuoteOperation,
   type QuotePricing,
 } from "@/lib/quote-fees";
+import { binanceLiveStatusLabel, type LiveBinanceQuote } from "@/lib/binance-p2p";
 import {
   MAX_ADJUSTMENT,
   MIN_ADJUSTMENT,
@@ -24,6 +25,7 @@ import {
   formatUsdAmount,
   parseDecimal,
   presentClientQuote,
+  quoteSeedWithBinance,
   type AmountSide,
   type QuoteCurrency,
   type QuoteDirection,
@@ -53,6 +55,12 @@ export function QuickQuote({ seed, pricing }: { seed: QuoteSeed; pricing: QuoteP
   const [adjustText, setAdjustText] = useState(formatPercentInput(DEFAULT_QUOTE_ADJUSTMENT));
   const [shareNote, setShareNote] = useState<string | null>(null);
   const [busy, setBusy] = useState<"png" | "copy" | null>(null);
+  const [quoteSeed, setQuoteSeed] = useState(seed);
+  const [binanceStatus, setBinanceStatus] = useState<LiveBinanceQuote | null>(null);
+  const [binanceLoading, setBinanceLoading] = useState(true);
+  const rateEditedRef = useRef(false);
+  const seedRef = useRef(seed);
+  seedRef.current = quoteSeed;
 
   const unit = currency === "usdc" ? "USDC" : "USD";
   const amount = amountText.trim() ? parseDecimal(amountText) : null;
@@ -93,7 +101,7 @@ export function QuickQuote({ seed, pricing }: { seed: QuoteSeed; pricing: QuoteP
   const rateInvalid = rateText.trim() === "" || base === null || base <= 0;
   const adjustmentInvalid = adjustment.value === null;
   const adjustmentLimited = adjustment.limited;
-  const matchedPreset = seed.presets.find((preset) => base !== null && Math.abs(preset.rate - base) < 0.00005);
+  const matchedPreset = quoteSeed.presets.find((preset) => base !== null && Math.abs(preset.rate - base) < 0.00005);
   const sliderValue = adjustment.value === null ? 0 : Math.min(MAX_ADJUSTMENT, Math.max(MIN_ADJUSTMENT, adjustment.value));
 
   function chooseSide(next: AmountSide) {
@@ -108,6 +116,35 @@ export function QuickQuote({ seed, pricing }: { seed: QuoteSeed; pricing: QuoteP
     const current = adjustment.value ?? 0;
     setAdjustText(formatPercentInput(clampAdjustment(current + step)));
   }
+
+  async function refreshBinanceLive() {
+    setBinanceLoading(true);
+    try {
+      const response = await fetch("/api/admin/fx/binance-live", { cache: "no-store" });
+      if (!response.ok) throw new Error("binance");
+      const quote = (await response.json()) as LiveBinanceQuote;
+      setBinanceStatus(quote);
+      setQuoteSeed((current) => quoteSeedWithBinance(current, quote.binanceCompra, quote.binanceVenta));
+      if (!rateEditedRef.current) {
+        const next = quoteSeedWithBinance(seedRef.current, quote.binanceCompra, quote.binanceVenta);
+        setRateText(formatRateInput(next.rate));
+      }
+    } catch {
+      setBinanceStatus((current) => current ?? {
+        binanceCompra: seedRef.current.presets.find((preset) => preset.id === "binance-compra")?.rate ?? null,
+        binanceVenta: seedRef.current.presets.find((preset) => preset.id === "binance-venta")?.rate ?? null,
+        source: "saved",
+        at: "",
+        savedAt: null,
+      });
+    } finally {
+      setBinanceLoading(false);
+    }
+  }
+
+  useEffect(() => {
+    void refreshBinanceLive();
+  }, []);
 
   async function downloadPng() {
     const node = cardRef.current;
@@ -227,34 +264,49 @@ export function QuickQuote({ seed, pricing }: { seed: QuoteSeed; pricing: QuoteP
                     placeholder="12,16"
                     value={rateText}
                     aria-invalid={rateInvalid}
-                    onChange={(event) => setRateText(event.target.value)}
+                    onChange={(event) => {
+                      rateEditedRef.current = true;
+                      setRateText(event.target.value);
+                    }}
                   />
                   <span className="pointer-events-none absolute right-3.5 top-1/2 -translate-y-1/2 text-sm text-teal-900/50">Bs</span>
                 </span>
               </label>
               {rateInvalid ? <p className="error-text">Ingrese un tipo de cambio mayor que cero.</p> : null}
-              {seed.presets.length > 0 ? (
-                <div className="mt-2 flex flex-wrap gap-2">
-                  {seed.presets.map((preset) => {
-                    const active = matchedPreset?.id === preset.id;
-                    return (
-                      <button
-                        key={preset.id}
-                        type="button"
-                        aria-pressed={active}
-                        className={`rounded-full px-3 py-1.5 text-xs font-semibold ${active ? "bg-teal-800 text-white" : "bg-white text-teal-900 ring-1 ring-teal-200 hover:bg-teal-50"}`}
-                        onClick={() => setRateText(formatRateInput(preset.rate))}
-                      >
-                        {preset.label} {formatRate(preset.rate)}
-                      </button>
-                    );
-                  })}
-                </div>
-              ) : null}
+              <div className="mt-2 flex flex-wrap items-center gap-2">
+                {quoteSeed.presets.map((preset) => {
+                  const active = matchedPreset?.id === preset.id;
+                  return (
+                    <button
+                      key={preset.id}
+                      type="button"
+                      aria-pressed={active}
+                      className={`rounded-full px-3 py-1.5 text-xs font-semibold ${active ? "bg-teal-800 text-white" : "bg-white text-teal-900 ring-1 ring-teal-200 hover:bg-teal-50"}`}
+                      onClick={() => {
+                        rateEditedRef.current = true;
+                        setRateText(formatRateInput(preset.rate));
+                      }}
+                    >
+                      {preset.label} {formatRate(preset.rate)}
+                    </button>
+                  );
+                })}
+                <button
+                  type="button"
+                  className="rounded-full px-3 py-1.5 text-xs font-semibold text-teal-800 ring-1 ring-teal-200 hover:bg-teal-50 disabled:opacity-60"
+                  onClick={() => void refreshBinanceLive()}
+                  disabled={binanceLoading}
+                >
+                  {binanceLoading ? "Actualizando…" : "Actualizar"}
+                </button>
+              </div>
+              <p className="mt-1 text-[11px] text-teal-900/50" data-testid="binance-live-status">
+                {binanceLiveStatusLabel(binanceStatus, binanceLoading)}
+              </p>
               <p className="help">
                 {matchedPreset
-                  ? `${matchedPreset.label}${seed.asOf ? ` · ${seed.asOf}` : ""}. Puede cambiarlo; no se guarda.`
-                  : base !== null && Math.abs(base - seed.rate) < 0.00005 && seed.source === "Referencia inicial"
+                  ? `${matchedPreset.label}${quoteSeed.asOf ? ` · ${quoteSeed.asOf}` : ""}. Puede cambiarlo; no se guarda.`
+                  : base !== null && Math.abs(base - quoteSeed.rate) < 0.00005 && quoteSeed.source === "Referencia inicial"
                     ? "No hay Binance compra ni TCO. El valor inicial es 12,16 y puede cambiarlo."
                     : "Valor editado para esta cotización. No se guarda."}
               </p>

@@ -78,6 +78,25 @@ export function quoteSeedFromReading(reading: FxReading | null, asOf: string | n
   return { rate: preferred.rate, source: preferred.label, asOf, presets };
 }
 
+/** Actualiza los atajos de Binance con una lectura nueva y recalcula la base si corresponde. */
+export function quoteSeedWithBinance(
+  seed: QuoteSeed,
+  binanceCompra: number | null,
+  binanceVenta: number | null,
+): QuoteSeed {
+  const tco = seed.presets.find((preset) => preset.id === "tco");
+  const reading: FxReading = {
+    fecha: new Date(0),
+    tco: tco?.rate ?? null,
+    binanceCompra,
+    binanceVenta,
+    okxCompra: null,
+    okxVenta: null,
+    createdAt: new Date(0),
+  };
+  return quoteSeedFromReading(reading, seed.asOf);
+}
+
 /**
  * Acepta 1814.38, 1814,38, 1,814.38 y 1.814,38.
  * Con un solo separador, tres dígitos finales se leen como miles (1.814 → 1814).
