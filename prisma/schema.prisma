@@ -66,6 +66,8 @@ model Company {
   bolivianAccounts BolivianAccount[]
   ledgerEntries    LedgerEntry[]
   statements       Statement[]
+  clientOperations ClientOperation[]
+  clientNotices    ClientNotice[]
 
   @@unique([ownerUserId, kind])
 }
@@ -270,6 +272,55 @@ model Statement {
   generatedAt      DateTime @default(now())
 
   @@index([companyId])
+}
+
+/// Operación que ve el cliente, con hitos Confirmado, Enviado y Acreditado.
+/// Solo guarda datos ya cobrados al cliente. No guarda tipo de cambio base ni márgenes.
+model ClientOperation {
+  id                String    @id @default(cuid())
+  companyId         String
+  company           Company   @relation(fields: [companyId], references: [id])
+  sourceType        String
+  sourceId          String
+  reference         String
+  clientName        String
+  clientNit         String?
+  beneficiaryName   String
+  destinationLabel  String
+  railLabel         String
+  depositedAmount   String
+  depositedCurrency String
+  receivedAmount    String
+  receivedCurrency  String
+  finalRateLabel    String?
+  clientFeeLabel    String?
+  stage             String    @default("pendiente")
+  confirmedAt       DateTime?
+  sentAt            DateTime?
+  creditedAt        DateTime?
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+  notices           ClientNotice[]
+
+  @@unique([sourceType, sourceId])
+  @@index([companyId, updatedAt])
+}
+
+model ClientNotice {
+  id          String          @id @default(cuid())
+  companyId   String
+  company     Company         @relation(fields: [companyId], references: [id])
+  operationId String
+  operation   ClientOperation @relation(fields: [operationId], references: [id], onDelete: Cascade)
+  stage       String
+  title       String
+  body        String
+  readAt      DateTime?
+  emailedAt   DateTime?
+  createdAt   DateTime        @default(now())
+
+  @@unique([operationId, stage])
+  @@index([companyId, createdAt])
 }
 
 model AuditLog {

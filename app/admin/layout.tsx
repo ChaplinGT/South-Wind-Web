@@ -9,6 +9,7 @@ const items = [
   { href: "/admin", label: "Clientes" },
   { href: "/admin/vincular", label: "Vincular cliente" },
   { href: "/admin/transferencias", label: "Transferencias" },
+  { href: "/admin/operaciones", label: "Operaciones" },
   { href: "/admin/conversiones", label: "Conversiones" },
   { href: "/admin/ordenes", label: "Órdenes de pago" },
   { href: "/admin/liquidaciones", label: "Liquidaciones BOB" },

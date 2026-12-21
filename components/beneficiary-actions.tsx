@@ -202,7 +202,7 @@ export function BeneficiaryActions({
       <div>
         <p className="text-sm font-semibold">1. Pago directo</p>
         <p className="mt-1 text-xs leading-5 text-teal-900/70">
-          Deposite bolivianos y nosotros enviamos el USDC a su beneficiario. Comisión: {sendFeePercent} %. También puede pagar desde su propia billetera: un envío del cargo fijo de USD {fixedSendFeeUsd} a South Wind y otro con el monto a la dirección del beneficiario. La orden queda pendiente hasta que ambos lleguen.
+          Deposite bolivianos y nosotros enviamos el USDC a su beneficiario. La comisión se muestra como monto en el desglose. También puede pagar desde su propia billetera: un envío del cargo fijo de USD {fixedSendFeeUsd} a South Wind y otro con el monto a la dirección del beneficiario. La orden queda pendiente hasta que ambos lleguen.
         </p>
         {directQuote ? (
           <div className="mt-3 space-y-2 rounded-2xl bg-teal-50 p-3 text-sm">
@@ -211,7 +211,7 @@ export function BeneficiaryActions({
             <p>Bolivianos por el USDC: {formatAmount(directQuote.principalBob, "bob")}</p>
             <p>Cargo fijo USD {directQuote.fixedFeeUsd}: {formatAmount(directQuote.fixedFeeBob, "bob")}</p>
             <p className="font-semibold">Total a depositar: {formatAmount(directQuote.bobAmount, "bob")}</p>
-            <p>Comisión: {directQuote.sendFeeUsdc} USDC ({directQuote.sendFeePercent} %). El beneficiario recibe cerca de {directQuote.beneficiaryUsdc} USDC.</p>
+            <p>Comisión: {directQuote.sendFeeUsdc} USDC. El beneficiario recibe cerca de {directQuote.beneficiaryUsdc} USDC.</p>
             <p className="text-xs text-teal-900/70">El tipo de cambio se confirma al crear la orden.</p>
             <div className="flex flex-wrap gap-2">
               <button className="btn-secondary" type="button" onClick={() => setDirectQuote(null)}>Volver</button>
@@ -249,7 +249,7 @@ export function BeneficiaryActions({
               <p className="break-all text-xs">{selfQuote.feeAddress}</p>
               <p>Envío 2: {selfQuote.usdcAmount} USDC a la dirección del beneficiario</p>
               <p className="break-all text-xs">{selfQuote.liquidationAddress}</p>
-              <p>Comisión del segundo envío: {selfQuote.sendFeeUsdc} USDC ({selfQuote.sendFeePercent} %).</p>
+              <p>Comisión del segundo envío: {selfQuote.sendFeeUsdc} USDC.</p>
               <div className="flex flex-wrap gap-2">
                 <button className="btn-secondary" type="button" onClick={() => setSelfQuote(null)}>Volver</button>
                 <button className="btn-primary" type="button" disabled={pending} onClick={confirmSelf}>{pending ? "Creando…" : "Crear orden"}</button>
@@ -266,13 +266,12 @@ export function BeneficiaryActions({
       <div>
         <p className="text-sm font-semibold">2. Desde su billetera en la cuenta</p>
         <p className="mt-1 text-xs leading-5 text-teal-900/70">
-          Comisión: {sendFeePercent} % más un recargo de {walletSurchargePercent} % y un cargo fijo de USD {fixedSendFeeUsd}.
+          La comisión se confirma antes de enviar e incluye el cargo fijo de USD {fixedSendFeeUsd}.
         </p>
         {!hasWallet ? <p className="mt-2 text-xs text-teal-900/70">Esta cuenta todavía no tiene billetera.</p> : null}
         {hasWallet && walletQuote ? (
           <div className="mt-3 space-y-2 rounded-2xl bg-teal-50 p-3 text-sm">
             <p>Monto: {formatAmount(walletQuote.usdcAmount)}</p>
-            <p>Comisión {sendFeePercent} % + recargo {walletSurchargePercent} %: {formatAmount(walletQuote.variable, "usd")}</p>
             <p>Cargo fijo: {formatAmount(walletQuote.fixed, "usd")}</p>
             <p className="font-semibold">Comisión: {formatAmount(walletQuote.fee, "usd")}</p>
             <p className="font-semibold">Total a debitar: {formatAmount(walletQuote.total)}</p>

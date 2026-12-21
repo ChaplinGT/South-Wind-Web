@@ -3,6 +3,7 @@ import { audit, clientIp } from "@/lib/audit";
 import { getBridge } from "@/lib/bridge";
 import { prisma } from "@/lib/db";
 import { AppError } from "@/lib/errors";
+import { syncTransferOperation } from "@/lib/operations/service";
 import { applyTransfer } from "@/lib/services/webhooks";
 import { requireAdmin } from "@/lib/session";
 
@@ -21,6 +22,7 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
       event_object_id: remote.id,
       event_object_status: remote.state,
     });
+    await syncTransferOperation(transfer.id, { notify: true });
     await audit({
       actorId: session.sub,
       companyId: transfer.companyId,
